@@ -1,0 +1,25 @@
+import { io } from "socket.io-client";
+import assert from "node:assert/strict";
+const make = () => io(process.env.URL || "http://localhost:5175");
+const once = (s, e) => new Promise((resolve) => s.once(e, resolve));
+const a = make(),
+  b = make();
+a.emit("enter", {});
+const { code } = await once(a, "identity");
+b.emit("enter", { code });
+const id = await once(b, "identity");
+const room = await once(b, "room");
+assert.equal(room.players.length, 2);
+a.emit("ready", 0);
+b.emit("ready", 1);
+await new Promise((r) => setTimeout(r, 150));
+a.emit("start");
+const race = await once(a, "room");
+assert.equal(race.phase, "race");
+b.disconnect();
+const c = make();
+c.emit("enter", id);
+assert.equal((await once(c, "identity")).id, id.id);
+console.log("room, start, reconnect passed", race.t);
+a.disconnect();
+c.disconnect();

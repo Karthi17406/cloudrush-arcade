@@ -1,0 +1,267 @@
+import { create } from "zustand";
+import { io } from "socket.io-client";
+import {
+  player,
+  physics,
+  step,
+  clamp,
+  empty,
+  score,
+  awards,
+  type P,
+} from "./game";
+const query = new URLSearchParams(location.search).get("room") || "";
+export const useUI = create(() => ({
+  page: query ? "Join Room" : "",
+  mode: "menu",
+  code: query,
+  id: "solo",
+  host: "",
+  msg: "",
+  name: localStorage.name || "Scout",
+  color: 0,
+  t: -3,
+  tick: 0,
+  quality: localStorage.quality || "Medium",
+  sense: 1,
+  shake: true,
+  paused: false,
+}));
+export const set = useUI.setState,
+  get = useUI.getState;
+export const sim = {
+  players: [player()],
+  taken: [] as number[],
+  t: -3,
+  focus: player(),
+  camera: [0, 0.36, 9.4],
+  watch: 0,
+};
+const tape: { p: P; t: number; taken: number[] }[] = [];
+let cursor = 0;
+export function replay() {
+  if (!tape.length) return;
+  cursor = 0;
+  sim.camera = [0, 0.36, 9.4];
+  set({ mode: "replay" });
+}
+const env = physics(),
+  keys = new Set<string>();
+const sock = io({ autoConnect: false });
+let noticeTimer = 0,
+  prev = 0,
+  acc = 0,
+  last = 0;
+export function notice(msg: string) {
+  set({ msg });
+  clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => set({ msg: "" }), 2400);
+}
+const pad = new Map<number, string>();
+export function steer(pointer: number, direction?: string) {
+  if (direction) pad.set(pointer, direction);
+  else pad.delete(pointer);
+}
+function clearControls() {
+  keys.clear();
+  pad.clear();
+}
+export function page(page: string) {
+  clearControls();
+  document.exitPointerLock?.();
+  set({ page, paused: !!page && ["solo", "practice"].includes(get().mode) });
+}
+export function home() {
+  sock.emit("leave");
+  sock.disconnect();
+  page("");
+  set({ mode: "menu", id: "solo", host: "", code: "" });
+  history.replaceState(null, "", "/");
+}
+export function solo(practice = false) {
+  tape.length = 0;
+  const { name, color } = get();
+  sim.players = [player("solo", name || "Scout", color)];
+  sim.focus = sim.players[0];
+  sim.t = practice ? 0 : -3;
+  sim.taken = [];
+  sim.camera = [0, 0.36, 9.4];
+  acc = 0;
+  prev = performance.now();
+  page("");
+  set({ mode: practice ? "practice" : "solo", t: sim.t });
+}
+export function enter(join: boolean) {
+  if (join && !get().code.trim()) return notice("Enter the six-digit code");
+  localStorage.name = get().name;
+  sock.connect();
+  sock.emit("enter", { code: join ? get().code : "", name: get().name });
+}
+let ticket: any;
+sock.on("identity", (v) => {
+  ticket = v;
+  set({ id: v.id, code: v.code });
+});
+sock.on("connect", () => {
+  if (get().host) sock.emit("enter", ticket);
+});
+sock.on("disconnect", () => {
+  if (get().host) notice("Connection lost");
+});
+sock.on("connect_error", () => {
+  if (!get().host) sock.disconnect();
+  notice("Server unavailable");
+});
+sock.on("notice", notice);
+function record() {
+  const p = sim.players.find((p) => p.id === get().id);
+  if (!p) return;
+  const key = "best:" + p.name;
+  localStorage[key] = Math.max(score(p), Number(localStorage[key] || 0));
+  localStorage["badges:" + p.name] = JSON.stringify([
+    ...new Set([
+      ...JSON.parse(localStorage["badges:" + p.name] || "[]"),
+      ...awards(p),
+    ]),
+  ]);
+}
+sock.on("room", (r) => {
+  const changed = get().mode !== r.phase;
+  sim.players = r.players;
+  sim.t = r.t;
+  sim.taken = r.taken;
+  if (changed) {
+    sim.focus = sim.players.find((p) => p.id === get().id) || sim.players[0];
+    page("");
+    sim.camera = [0, 0.36, 9.4];
+    sim.watch = 0;
+    if (r.phase === "results") record();
+  }
+  set({ mode: r.phase, host: r.host, t: r.t, tick: get().tick + 1 });
+});
+export function send(action: string) {
+  sock.emit(action, get().color);
+}
+window.onkeydown = (e) => {
+  if (e.code === "Escape") {
+    page(get().page ? "" : "Settings");
+    return;
+  }
+  if (get().page || e.target instanceof HTMLInputElement) return;
+  if (e.code.startsWith("Arrow")) {
+    e.preventDefault();
+    keys.add(e.code);
+  } else if (!e.repeat) keys.add(e.code);
+  if (e.code === "Tab") {
+    e.preventDefault();
+    sim.watch++;
+  }
+};
+window.onkeyup = (e) => {
+  if (!["KeyR", "Space", "KeyF"].includes(e.code)) keys.delete(e.code);
+};
+window.onblur = clearControls;
+window.onmousemove = (e) => {
+  const view = sim.camera;
+  if (!pad.size && !get().page && (e.buttons || document.pointerLockElement)) {
+    view[0] -= e.movementX * 0.004 * get().sense;
+    view[1] = clamp(view[1] + e.movementY * 0.004 * get().sense, -0.6, 1.5);
+  }
+};
+window.onwheel = (e) =>
+  (sim.camera[2] = clamp(sim.camera[2] + e.deltaY * 0.005, 4, 13));
+function input() {
+  const buttons = [...pad.values()];
+  const pressed = (letter: string, direction: string) =>
+    Number(
+      keys.has("Key" + letter) ||
+        keys.has("Arrow" + direction) ||
+        buttons.includes(direction),
+    );
+  const a = sim.camera[0],
+    h = pressed("D", "Right") - pressed("A", "Left"),
+    v = pressed("S", "Down") - pressed("W", "Up");
+  return {
+    ...empty,
+    x: h * Math.cos(a) + v * Math.sin(a),
+    z: v * Math.cos(a) - h * Math.sin(a),
+    j: keys.delete("Space"),
+    s: keys.has("ShiftLeft") || keys.has("ShiftRight"),
+    e: keys.has("KeyE") || buttons.includes("Up") || keys.has("ArrowUp"),
+    r: keys.delete("KeyR"),
+    f: keys.delete("KeyF"),
+  };
+}
+export function frame() {
+  const now = performance.now(),
+    dt = (now - prev) * 0.001;
+  prev = now;
+  const { mode, paused, id } = get();
+  const me = sim.players.find((p) => p.id === id) || sim.players[0];
+  if (!me) return;
+  const rest = sim.players.filter((p) => !p.finish);
+  sim.focus =
+    me.finish && sim.watch && rest.length
+      ? rest[(sim.watch - 1) % rest.length]
+      : me;
+  if (mode === "replay") {
+    cursor += dt * 20;
+    const shot = tape[Math.floor(cursor)];
+    if (!shot) {
+      sim.players = [tape.at(-1)!.p];
+      set({ mode: "results" });
+      return;
+    }
+    sim.players = [shot.p];
+    sim.focus = shot.p;
+    sim.taken = shot.taken;
+    set({ t: shot.t });
+    return;
+  }
+  if (mode === "race") {
+    if (now - last >= 49 && sock.connected) {
+      last = now;
+      sock.volatile.emit("input", input());
+    }
+    return;
+  }
+  if (paused || !["solo", "practice"].includes(mode)) return;
+  acc += dt;
+  while (acc >= 1 / 60) {
+    acc -= 1 / 60;
+    sim.t += 1 / 60;
+    const k = input();
+    step(
+      me,
+      k,
+      1 / 60,
+      env,
+      mode === "practice" ? sim.t % 60 : sim.t,
+      sim.taken,
+    );
+    if (
+      mode === "solo" &&
+      ((sim.t >= 0 && sim.t >= tape.length * 0.1) || me.finish)
+    )
+      tape.push({ p: { ...me }, t: sim.t, taken: [...sim.taken] });
+    if (me.finish || (sim.t >= 60 && mode === "solo")) {
+      if (mode === "practice") {
+        solo();
+        return;
+      }
+      record();
+      fetch("/solo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(me),
+      }).catch(() => notice("Offline • best saved on this device"));
+      page("");
+      set({ mode: "results", t: sim.t });
+      return;
+    }
+  }
+  if (now - last > 45) {
+    last = now;
+    set({ t: sim.t, tick: get().tick + 1 });
+  }
+}
