@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.sqlite*
+.env
+.idea/
+.DS_Store
+test-results/
+.checkpoints/
