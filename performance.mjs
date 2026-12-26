@@ -1,3 +1,4 @@
+import { patterns } from "./test-pattern.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -21,6 +22,7 @@ try {
         return clear.call(this, mask);
       };
     }, quality);
+    await patterns(p, [44]);
     await p.goto(process.env.URL || "http://localhost:5175");
     await p.getByText("Play Solo", { exact: true }).click();
     await p.waitForTimeout(4100);

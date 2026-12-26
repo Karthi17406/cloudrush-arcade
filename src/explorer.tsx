@@ -346,6 +346,7 @@ export function Explorer({ p, menu = false }: { p: P; menu?: boolean }) {
             : 0) -
         squash.current,
     );
+    b.rotation.z = damp(b.rotation.z, st === "hit" ? 1.35 : 0);
     b.rotation.x = damp(
       b.rotation.x,
       climbing ? -0.079 : st === "run" ? 0.116 : st === "pull" ? 0.31 : 0,

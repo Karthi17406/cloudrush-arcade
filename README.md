@@ -1,6 +1,6 @@
 # Skybound — 60 Seconds to Summit
 
-A desktop WebGL climbing race for one guest or a private group of 2–4. Reach the 84 m flag on Emerald Peaks. Hold ↑ or the on-screen forward button to climb the safe trail.
+A desktop WebGL climbing race for one guest or a private group of 2–4. Reach the 84 m flag on Emerald Peaks. Hold ↑ or the on-screen forward button to climb, and steer sideways to dodge rockfalls. One direct hit ends the attempt.
 
 ![Skybound on Emerald Peaks](shots/after-menu.jpg)
 
@@ -33,7 +33,8 @@ Open http://localhost:5175. The same process serves Vite, Express and Socket.IO.
 | ↑ or hold the on-screen up arrow | Move forward and automatically climb uphill walls |
 | ← ↓ → or on-screen arrows | Move left, backward or right |
 | WASD | Move relative to the view |
-| Mouse drag or click to capture, wheel | Look, zoom |
+| Left drag on scenery, wheel | Rotate the camera, zoom |
+| Double-click the scenery | Reset the view uphill |
 | Shift, Space | Sprint, jump |
 | Hold E near an uphill face | Grab. Use W to ascend, S to descend and A/D to traverse. Release to drop |
 | F | Take a cyan energy crystal, gold speed boost or violet grip boost |
@@ -41,7 +42,7 @@ Open http://localhost:5175. The same process serves Vite, Express and Socket.IO.
 | Escape | Settings. Solo pauses, online play continues |
 | Tab after summit | Follow remaining racers |
 
-Start with Play Solo and hold W + E on the left trail. Rest on turf. The right trail requires jumps between steep faces. Full-width rests at 21, 42 and 63 m allow switching. How to Play opens untimed practice. Completing practice launches a timed run. Choose a guest name and outfit in Settings or at room entry. Solo personal bests and badges stay in browser storage. Solo playback is local and lasts until leaving results or starting another run.
+Start with Play Solo and hold W + E on the left trail. Look for green bottles. Each restores up to 40 stamina automatically, once per player. No stamina regenerates while idle. Walking costs 0.5 per second, sprinting 3, climbing or hanging 4 and jumping 5 per jump. Below 30% the gauge turns yellow, below 15% it turns red. At zero, walk slowly to a bottle or collect an energy crystal with F. The right trail requires jumps between steep faces. Full-width rests at 21, 42 and 63 m allow switching. How to Play opens untimed practice. Completing practice launches a timed run. Choose a guest name and outfit in Settings or at room entry. Solo personal bests and badges stay in browser storage. Solo playback is local and lasts until leaving results or starting another run.
 
 ## Verification
 
@@ -56,6 +57,8 @@ In another terminal with Google Chrome installed, run
     node roomcheck.mjs
     node integration.mjs
     node capacity.mjs
+    node rock-room.mjs
+    node challenge.mjs
     node arrows.mjs
     node performance.mjs
     node visual.mjs after

@@ -10,3 +10,12 @@ Original assets in this repository are generated locally at runtime. They use th
 - Interface icons use lucide-react, with ISC and MIT notices in public/Lucide-LICENSE.txt.
 
 Screenshots in shots/ are captures of this project in Chrome. No downloaded game models or commercial game assets are used.
+
+## CloudRush Arcade landing artwork
+
+The landing page uses an original AI-generated alpine landscape at `public/valley.jpg`, encoded at its native 1672 × 941 resolution.
+
+- Preferred delivery: 3840 × 2160 WebP in sRGB, compressed for web use while preserving photographic detail.
+- Composition: vast, realistic mountain ranges and a green wilderness valley with natural rock, moss, grass and a small stream; warm sunlight through clouds, atmospheric fog and soft volumetric light; one small explorer with climbing gear facing a distant summit.
+- Keep the upper-center sky visually calm and bright for dark title text; let the environment dominate the frame.
+- Artwork and character must be original to CloudRush. Do not include logos, lettering, or copied game artwork or character designs.

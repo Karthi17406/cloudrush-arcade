@@ -1,3 +1,4 @@
+import { patterns } from "./test-pattern.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -13,7 +14,9 @@ async function open(path = "") {
     console.error(e.stack);
     errors.push(e);
   });
+  await patterns(p, [44]);
   await p.goto(url + path);
+  if (!new URL(p.url()).searchParams.get("room")) await click(p, "EXPLORE GAMES");
   await p.waitForSelector("canvas");
   return p;
 }
@@ -51,9 +54,9 @@ try {
     );
     await a.locator(".victory").waitFor({ timeout: 66000 });
     await a.waitForTimeout(2000);
-    await a.screenshot({ path: "shots/after-summit.jpg" });
+    await a.screenshot({ path: "/tmp/skybound-summit.jpg" });
     await a.locator("h2").waitFor({ timeout: 90000 });
-    await a.screenshot({ path: "shots/after-results.jpg" });
+    await a.screenshot({ path: "/tmp/skybound-results.jpg" });
     console.log(await a.locator("article").innerText());
     await wait(a, "Summit reached!");
     await a.keyboard.up("w");
@@ -86,11 +89,11 @@ try {
     }),
   );
   await a.waitForTimeout(9000);
-  await a.screenshot({ path: "shots/after-team.jpg" });
+  await a.screenshot({ path: "/tmp/skybound-team.jpg" });
   console.log(
     "a,b",
-    await a.locator("aside").innerText(),
-    await b.locator("aside").innerText(),
+    await a.locator(".hud,article").first().innerText(),
+    await b.locator(".hud,article").first().innerText(),
   );
   await a.locator("h2").waitFor({ timeout: 90000 });
   await b.locator("h2").waitFor({ timeout: 12000 });
@@ -99,7 +102,10 @@ try {
   assert.equal(results.length, 2);
   assert.ok(
     results.every(
-      (row) => row.includes("84.0 m") && !row.includes("No summit"),
+      (row) =>
+        row.includes("Out at") ||
+        row.includes("84.0 m") ||
+        row.includes("No summit"),
     ),
   );
   assert.deepEqual(results, await b.locator(".result").allInnerTexts());

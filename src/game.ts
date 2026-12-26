@@ -1,3 +1,4 @@
+import { at, contact, type Stream } from "./rockfall.ts";
 import R from "@dimforge/rapier3d-compat";
 await R.init();
 export const top = 84;
@@ -48,6 +49,18 @@ export function physics() {
   world.step();
   return { world, surfaces };
 }
+export const stamina = { walk: 0.5, run: 3, climb: 4, jump: 5, drink: 40 };
+export const drinks = [
+  [-4.5, 21, -27],
+  [4.5, 21, -26],
+  [-5.9, 35, -43],
+  [4.4, 35, -41],
+  [-6.4, 49, -59],
+  [4.7, 56, -64],
+  [-6.8, 63, -74],
+  [3, 63, -75],
+  [-1.52, 70, -83],
+].map(([x, y, z]) => ({ x, y, z }));
 export function player(id = "solo", name = "Scout", color = 0) {
   return {
     id,
@@ -76,6 +89,9 @@ export function player(id = "solo", name = "Scout", color = 0) {
     crystals: 0,
     rescues: 0,
     finish: 0,
+    out: 0,
+    drinks: 0,
+    drankAt: -10,
     pull: 0,
   };
 }
@@ -102,8 +118,9 @@ export function move(
   const len = Math.max(1, Math.hypot(k.x, k.z)),
     dx = k.x / len,
     dz = k.z / len;
-  const sprint = k.s && p.energy > 1;
-  const speed = (sprint ? 7 : 4.7) * (p.boost > time ? 1.35 : 1);
+  const sprint = k.s && p.energy > 0;
+  const speed =
+    p.energy <= 0 ? 1.85 : (sprint ? 7 : 4.7) * (p.boost > time ? 1.35 : 1);
   if (p.delay > time) return;
   if (p.pull > time) {
     p.state = "pull";
@@ -116,9 +133,12 @@ export function move(
     false,
   );
   const b = wall && env.surfaces.get(wall.collider.handle);
-  if (b && b.y > p.y) p.prompt = "Hold ↑ or E + W to climb";
+  if (b && b.y > p.y)
+    p.prompt = p.energy
+      ? "Hold ↑ or E + W to climb"
+      : "Find a drink or crystal";
   if (!k.e) p.grip = false;
-  if (k.e && b && b.y > p.y && (p.grip || p.energy > 6)) {
+  if (k.e && b && b.y > p.y && p.energy > 0) {
     p.grip = true;
     p.angle = Math.PI;
     p.vx = p.vy = p.vz = 0;
@@ -137,19 +157,22 @@ export function move(
         p.y = base.y;
     p.energy = Math.max(
       0,
-      p.energy -
-        dt * (b.kind === "steep" ? 26 : 16) * (time < p.glove ? 0.4 : 1),
+      p.energy - dt * stamina.climb * (time < p.glove ? 0.4 : 1),
     );
     p.state = dx || dz ? "climb" : "hang";
     p.prompt = "Hold ↑ to climb · Release to drop";
-    if (p.y >= b.y - 0.08) {
+    if (p.energy > 0 && p.y >= b.y - 0.08) {
       p.y = b.y;
       p.z -= 0.78;
       p.grip = false;
       p.ground = true;
       p.cp = p.y % 21 === 0 ? Math.max(p.cp, p.y) : p.cp;
     }
-    if (!p.energy) p.grip = false;
+    if (!p.energy) {
+      p.grip = false;
+      p.state = "fall";
+      p.vy = -0.5;
+    }
     if (p.y > p.cp - 6 && p.y > -5) return;
   }
   p.grip = false;
@@ -162,8 +185,11 @@ export function move(
         Math.abs(deck.z - p.z) < 1.22
       )
         p.x += 1.6 * Math.cos(time) * dt;
-  if (p.ground)
-    p.energy = clamp(p.energy + dt * (sprint && (dx || dz) ? -11 : 26), 0, 100);
+  if (p.ground && (dx || dz))
+    p.energy = Math.max(
+      0,
+      p.energy - dt * (sprint ? stamina.run : stamina.walk),
+    );
   const floor = rocks.find(
     (b) =>
       b.y === p.y &&
@@ -180,7 +206,6 @@ export function move(
       recoveryPeak: p.cp,
       ground: true,
       z: p.cp ? -1 - (p.cp / 7) * 8 : 2,
-      energy: 100,
       state: "fall",
       delay: time + 0.65,
       falls: p.falls + 1,
@@ -194,7 +219,8 @@ export function move(
   p.vx += (dx * speed + wind - p.vx) * accel;
   p.vz += (dz * speed - p.vz) * accel;
   p.buffer = k.j ? 0.15 : p.buffer - dt;
-  if (p.buffer > 0 && p.ground) {
+  if (p.buffer > 0 && p.ground && p.energy >= stamina.jump) {
+    p.energy -= stamina.jump;
     p.vy = 8;
     p.buffer = 0;
   }
@@ -222,22 +248,9 @@ export function move(
       p.ground = true;
     }
   if (p.ground && p.y % 21 === 0 && p.y > p.cp) p.cp = p.y;
-  if (
-    p.ground &&
-    Math.abs(p.z + 3 + (p.y / 7) * 8) < 1 &&
-    [14, 35, 56, 77].includes(p.y) &&
-    Math.abs(p.x + 4) < 0.95
-  ) {
-    p.prompt = "⚠ Rockfall • move sideways";
-    if (time % 5 > 4.52) {
-      p.vx = 10;
-      p.vy = 3;
-      p.vz = 8;
-    }
-  }
   p.state = p.ground
     ? dx || dz
-      ? k.s
+      ? sprint
         ? "run"
         : "walk"
       : "idle"
@@ -282,11 +295,34 @@ export function step(
   env: ReturnType<typeof physics>,
   t: number,
   taken: number[],
+  stream?: Stream,
 ) {
-  if (p.finish || t < 0 || t > 60) return;
+  if (p.out || p.finish || t < 0 || t > 60) return;
   move(p, k, dt, env, t);
   p.recoveryPeak = Math.max(p.recoveryPeak, p.y);
   p.peak = Math.max(p.peak, Math.min(top, p.y));
+  if (
+    stream &&
+    (p.delay <= t || p.state === "saved") &&
+    at(stream, t).some((b) => contact(p, b))
+  ) {
+    p.out = t || 0.001;
+    p.state = "hit";
+    p.grip = false;
+    p.prompt = "";
+    p.vx = p.vy = p.vz = 0;
+    return;
+  }
+  drinks.forEach((d, i) => {
+    if (
+      !(p.drinks & (1 << i)) &&
+      Math.hypot(p.x - d.x, p.y - d.y, p.z - d.z) < 0.88
+    ) {
+      p.drinks |= 1 << i;
+      p.energy = Math.min(100, p.energy + stamina.drink);
+      p.drankAt = t;
+    }
+  });
   items.forEach((b, i) => {
     if (
       !taken.includes(i) &&
@@ -311,6 +347,8 @@ export function step(
 export function eligible(a: P, b: P) {
   return (
     a !== b &&
+    !a.out &&
+    !b.out &&
     a.state !== "saved" &&
     a.state !== "pull" &&
     !a.finish &&

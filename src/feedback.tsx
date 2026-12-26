@@ -1,3 +1,4 @@
+import { at, danger } from "./rockfall";
 import * as T from "three";
 import { useFrame } from "@react-three/fiber";
 import { useRef, useMemo, useEffect } from "react";
@@ -37,6 +38,8 @@ export function Feedback() {
       claims: 0,
       cp: 0,
       rock: -1,
+      breath: 0,
+      roll: 0,
     };
   }, [q]);
   useEffect(
@@ -50,7 +53,7 @@ export function Feedback() {
     const { id, mode, paused } = get(),
       p = sim.players.find((a) => a.id === id)!;
     if (!p) return;
-    const t = sim.t,
+    const t = mode === "practice" ? sim.t % 60 : sim.t,
       now = clock.elapsedTime,
       st = p.state;
     const { xyz, colors, motion, count } = buf;
@@ -80,6 +83,10 @@ export function Feedback() {
       buf.cp = 0;
     }
     if (st !== buf.prev) {
+      if (st === "hit") {
+        cue("rock");
+        burst(38, "#cc9362", 1, 4);
+      }
       if (st === "jump") {
         cue("jump");
         burst(7, "#ffd5a5");
@@ -129,7 +136,7 @@ export function Feedback() {
       burst(4, "#c9a982", grip ? 1 : 0);
       buf.beat = now + (st === "run" ? 0.19 : 0.31);
     }
-    const claims = p.crystals + p.boost + p.glove;
+    const claims = p.crystals + p.boost + p.glove + p.drinks;
     if (claims > buf.claims) {
       cue("take");
       burst(32, "#5fffee", 0.76, 3);
@@ -140,14 +147,32 @@ export function Feedback() {
       cue("take");
     }
     buf.cp = p.cp;
-    if (
-      [14, 35, 56, 77].includes(p.y) &&
-      t % 5 > 4.5 &&
-      buf.rock !== Math.floor(t / 5)
-    ) {
-      cue("rock");
-      burst(22, "#ebbb96", 0, 3, -4, -3 - (p.y / 7) * 8);
-      buf.rock = Math.floor(t / 5);
+    if (!p.out && !p.finish && mode !== "results") {
+      if (p.energy < 15 && now > buf.breath) {
+        cue("breath");
+        buf.breath = now + 1.23;
+      }
+      const rock = danger(p, sim.stream, t);
+      const pan = (x: number, z: number) =>
+        ((x - p.x) * Math.cos(sim.camera[0]) -
+          (z - p.z) * Math.sin(sim.camera[0])) /
+        3;
+      if (rock && now > buf.roll) {
+        cue("rumble", pan(rock.x, rock.z));
+        buf.roll = now + (rock.rolling ? 0.18 : 0.42);
+      }
+      const frame = Math.round(t * 60);
+      for (let j = Math.max(buf.rock + 1, frame - 8); j <= frame; j++) {
+        for (const b of at(sim.stream, j / 60)) {
+          const distance = Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z);
+          if (b.impact && distance < 10) {
+            cue("rock", pan(b.x, b.z));
+            burst(18, "#dfa779", b.floor - p.y, 2.6, b.x, b.z);
+            sim.shake = 0.08 * (1 - distance / 10);
+          }
+        }
+      }
+      buf.rock = frame;
     }
     motion.forEach((m, i) => {
       if (m.life <= 0) return;

@@ -1,3 +1,6 @@
+import { Arcade } from "./arcade";
+import { Hazards } from "./hazards";
+import { danger } from "./rockfall";
 import { Cascade, Feedback, Banner, Glow, Rope } from "./feedback";
 import { volumes, volume } from "./audio";
 import { createRoot } from "react-dom/client";
@@ -7,6 +10,7 @@ import { World, Explorer, colors } from "./world";
 import { score, awards, items, decks, eligible } from "./game";
 import {
   steer,
+  orbitControls,
   useUI,
   sim,
   frame,
@@ -37,6 +41,7 @@ import {
 import "@fontsource/barlow-condensed/latin-800.css";
 import "@fontsource/nunito/800.css";
 import "./style.css";
+import "./arcade.css";
 const crew = [1.74, 3.23, 0.55].map((x, i) => ({
   ...sim.players[0],
   color: i,
@@ -134,18 +139,7 @@ function Props({ t }: { t: number }) {
           ))}
         </group>
       ))}
-      {[14, 35, 56, 77].map((y) => (
-        <group key={y} position={[-4, y, -3 - (y / 7) * 8]}>
-          <mesh position={[0, Math.max(0, 4.6 - (t % 5)) * 5, 0]}>
-            <dodecahedronGeometry args={[0.69]} />
-            <meshStandardMaterial color="#524956" />
-          </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-            <ringGeometry args={[0.8, 1, 24]} />
-            <meshBasicMaterial color="red" />
-          </mesh>
-        </group>
-      ))}
+      <Hazards />
     </>
   );
 }
@@ -156,10 +150,8 @@ function Scene({ menu }: { menu: boolean }) {
       camera={{ fov: menu ? 40 : 51, near: 0.055, far: 220 }}
       shadows={quality !== "Low"}
       dpr={quality === "High" ? 1.6 : quality === "Low" ? 0.7 : 1}
-      onClick={(e) => {
-        if (!menu)
-          e.currentTarget.querySelector("canvas")?.requestPointerLock?.();
-      }}
+      className={menu ? undefined : "orbit"}
+      {...(menu ? {} : orbitControls)}
     >
       <AdaptiveDpr />
       <Loop />
@@ -337,8 +329,9 @@ function Dialog() {
               jump across gaps on the right.
             </p>
             <div className="line">
-              Arrows or WASD · Move <span>Mouse drag · Look</span>
+              Arrows or WASD · Move <span>Drag · Look</span>
             </div>
+            <div className="line">Double-click scene · Reset view</div>
             <div className="line">
               Shift · Sprint <span>Space · Jump</span>
             </div>
@@ -349,8 +342,9 @@ function Dialog() {
               F · Take gem <span>R · Rescue from above</span>
             </div>
             <p>
-              Rest on grass to refill stamina. Cyan restores energy, purple
-              saves grip and gold boosts speed.
+              Dodge rockfalls. A hit ends your attempt. Walk into green bottles
+              for +40 stamina. Cyan restores energy, purple saves grip and gold
+              boosts speed.
             </p>
             <button className="gold" onClick={() => solo(true)}>
               Try untimed
@@ -419,7 +413,7 @@ function Lobby() {
 }
 const rank = () => [...sim.players].sort((a, b) => score(b) - score(a));
 function Results() {
-  const { id, host } = useUI();
+  const { id, host, mode } = useUI();
   const [celebrate, show] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => show(false), 3100);
@@ -443,12 +437,22 @@ function Results() {
     <section className="results">
       <article>
         <h2>
-          {host
-            ? list[0].name + " wins!"
-            : me.finish
-              ? "Summit reached!"
-              : "Time’s up!"}
+          {me.out
+            ? "Game Over"
+            : host
+              ? list[0].name + " wins!"
+              : me.finish
+                ? "Summit reached!"
+                : "Time’s up!"}
         </h2>
+        {!!me.out && (
+          <div className="fatal">
+            Hit by a falling rock.
+            <br />
+            Survived {me.out.toFixed(2)} s · {me.peak.toFixed(1)} m ·{" "}
+            {score(me)} pts
+          </div>
+        )}
         {list.map((p, i) => (
           <div key={p.id} className="result">
             <div className="line">
@@ -456,15 +460,24 @@ function Results() {
               <strong>{score(p)} pts</strong>
             </div>
             {p.peak.toFixed(1)} m ·{" "}
-            {p.finish ? p.finish.toFixed(2) + " s" : "No summit"} · {p.crystals}{" "}
-            crystals · {p.rescues} rescues
+            {p.finish
+              ? p.finish.toFixed(2) + " s"
+              : p.out
+                ? "Out at " + p.out.toFixed(2) + " s"
+                : "No summit"}{" "}
+            · {p.crystals} crystals · {p.rescues} rescues
             <div>{awards(p).join(" • ")}</div>
           </div>
         ))}
-        {!host && <button onClick={replay}>Watch replay · 2×</button>}Personal
-        best · {localStorage["best:" + me.name]} pts
+        {!host && mode !== "practiceOver" && (
+          <button onClick={replay}>Watch replay · 2×</button>
+        )}
+        Personal best · {localStorage["best:" + me.name] || 0} pts
         {!host ? (
-          <button className="gold" onClick={() => solo()}>
+          <button
+            className="gold"
+            onClick={() => solo(mode === "practiceOver")}
+          >
             Play Again
           </button>
         ) : host === id ? (
@@ -485,6 +498,19 @@ function Hud() {
     p = sim.players.find((p) => p.id === id)!;
   if (!p) return null;
   const practice = mode === "practice";
+  const time = practice ? t % 60 : t;
+  const rock = danger(p, sim.stream, time);
+  if (p.out && mode === "race")
+    return (
+      <div className="hud">
+        <header>{Math.ceil(60 - t)}s</header>
+        <footer>
+          Game Over · Hit by a falling rock. · {score(p)} pts ·{" "}
+          {p.peak.toFixed(1)} m · {p.out.toFixed(2)} s<br />
+          Spectating {sim.focus.name} · Tab to switch
+        </footer>
+      </div>
+    );
   return (
     <div className="hud">
       {mode !== "replay" && !p.finish && (
@@ -552,6 +578,22 @@ function Hud() {
         </button>
       )}
       {!practice && t < 0.8 && <h1>{t < 0 ? Math.ceil(-t) : "CLIMB!"}</h1>}
+      {rock && !p.finish && (
+        <div className="hazard">
+          ⚠ ROCKFALL ·
+          {rock.x < p.x - 0.65
+            ? "ON LEFT"
+            : rock.x > p.x + 0.65
+              ? "ON RIGHT"
+              : "DODGE!"}
+        </div>
+      )}
+      {p.drankAt >= 0 && time >= p.drankAt && time - p.drankAt < 1.4 && (
+        <div className="refill" key={p.drankAt}>
+          +40 Stamina
+        </div>
+      )}
+      {p.energy < 15 && <div className="exhaustion" />}
       <footer>
         {sim.players.some((q) => eligible(p, q))
           ? "R · Rescue"
@@ -561,9 +603,18 @@ function Hud() {
               ? "Recovering…"
               : p.prompt ||
                 (p.peak < 2 ? "Hold ↑ to move & climb　Space · Jump" : "")}
-        <div className={p.energy < 20 ? "low" : ""}>
-          <span>STAMINA</span> {Math.round(p.energy)}　
-          {p.boost > t && "Speed ↑"} {p.glove > t && "Grip ↑"}
+        <div className={p.energy < 15 ? "low" : p.energy < 30 ? "tired" : ""}>
+          <span>
+            {!p.energy
+              ? "EXHAUSTED"
+              : p.energy < 15
+                ? "CRITICAL"
+                : p.energy < 30
+                  ? "LOW STAMINA"
+                  : "STAMINA"}
+          </span>{" "}
+          {Math.ceil(p.energy)}%　
+          {p.boost > time && "Speed ↑"} {p.glove > time && "Grip ↑"}
           <progress max={100} value={p.energy} />
         </div>
       </footer>
@@ -572,7 +623,11 @@ function Hud() {
 }
 function App() {
   const { mode, page: title, msg } = useUI();
+  const [showLanding, setShowLanding] = useState(
+    () => !new URLSearchParams(location.search).get("room"),
+  );
   const menu = ["menu", "lobby"].includes(mode);
+  if (showLanding) return <Arcade launch={() => setShowLanding(false)} />;
   return (
     <>
       <Scene menu={menu} />
@@ -600,6 +655,7 @@ function App() {
                   Join Room
                 </button>
               </div>
+              <button onClick={() => setShowLanding(true)}>Back to arcade</button>
               <div className="row links">
                 <button onClick={() => page("How to Play")}>
                   <BookOpen />
@@ -618,7 +674,7 @@ function App() {
         </>
       ) : mode === "lobby" ? (
         <Lobby />
-      ) : mode === "results" ? (
+      ) : mode === "results" || mode === "practiceOver" ? (
         <Results />
       ) : (
         <Hud />

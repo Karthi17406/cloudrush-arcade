@@ -61,7 +61,7 @@ export function ambience(t: number, y: number, z: number, active: boolean) {
     0.27,
   );
 }
-export function cue(event: string) {
+export function cue(event: string, pan = 0) {
   if (!ctx) return;
   function hit(
     f: number,
@@ -73,7 +73,9 @@ export function cue(event: string) {
   ) {
     const { src, filter, out } = filtered(f, q),
       t = ctx.currentTime + delay;
-    out.connect(fx);
+    const stereo = ctx.createStereoPanner();
+    stereo.pan.value = Math.max(-1, Math.min(1, pan));
+    out.connect(stereo).connect(fx);
     filter.frequency.setValueAtTime(f, t);
     filter.frequency.exponentialRampToValueAtTime(end, t + length);
     out.gain.setValueAtTime(0, t);
@@ -99,6 +101,14 @@ export function cue(event: string) {
     case "land":
       hit(188, 55, 0.41, 1.6);
       hit(1600, 240, 0.33, 0.29);
+      break;
+    case "breath":
+      hit(820, 470, 0.43, 0.34);
+      hit(530, 1080, 0.58, 0.22, 1, 0.47);
+      break;
+    case "rumble":
+      hit(238, 85, 0.36, 0.79);
+      hit(560, 340, 0.27, 0.25, 1, 0.08);
       break;
     case "rock":
       for (let i = 0; i < 6; i++)
