@@ -33,8 +33,9 @@ test("climb, hang, drop and rest", () => {
   expect(p.state).toBe("hang");
   run(p, 3);
   expect(p.state).toBe("fall");
+  const beforeRest = p.energy;
   run(p, 180);
-  expect(p.energy).toBe(100);
+  expect(p.energy).toBe(beforeRest);
 });
 test("checkpoint recovery", () => {
   const p = run(player(), 900, { z: -1, e: true });
@@ -132,4 +133,88 @@ test("right route crosses steep gaps with timed jumps and crosswind steering", (
   expect(p.falls).toBe(0);
   expect(p.finish).toBeGreaterThan(0);
   expect(p.finish).toBeLessThan(43.6);
+});
+import { rocks, drinks } from "./src/game";
+import { rockfall, at, contact, danger } from "./src/rockfall";
+test("energy rates and no passive regeneration", () => {
+  expect(run(player(), 60, { z: -1 }).energy).toBeCloseTo(99.5);
+  expect(run(player(), 60, { x: 1, s: true }).energy).toBeCloseTo(97);
+  expect(run(player(), 1, { j: true }).energy).toBe(95);
+  const p = Object.assign(player(), { z: -4.64 });
+  run(p, 60, { e: true, z: -1 });
+  expect(p.energy).toBeCloseTo(96);
+});
+test("zero energy blocks sprint, jump and grip", () => {
+  const p = Object.assign(player(), { energy: 0 });
+  run(p, 60, { s: true, j: true, z: -1 });
+  expect(p.z).toBeGreaterThan(0);
+  expect(p.y).toBe(0);
+  expect(p.state).toBe("walk");
+  run(p, 250, { e: true, z: -1 });
+  expect(p.y).toBe(0);
+  expect(p.grip).toBe(false);
+});
+test("personal drink inventory, cap and reset", () => {
+  for (const start of [30, 85]) {
+    const p = Object.assign(player(), drinks[0], { energy: start });
+    run(p, 10);
+    expect(p.energy).toBe(Math.min(100, start + 40));
+    p.energy = 3;
+    run(p, 5);
+    expect(p.energy).toBe(3);
+  }
+});
+test("seeded fields keep spawning, bouncing and rolling across both routes", () => {
+  const a = rockfall(199, rocks),
+    b = rockfall(199, rocks);
+  for (let t = 1; t < 60; t += 2) expect(at(a, t)).toEqual(at(b, t));
+  const samples = a.frames.flat();
+  expect(samples.some((b) => b.impact)).toBe(true);
+  expect(samples.some((b) => b.rolling)).toBe(true);
+  for (let t = 2; t <= 60; t++) expect(at(a, t).length).toBeGreaterThan(0);
+  expect(at(a, 12)).not.toEqual(at(rockfall(211, rocks), 12));
+});
+test("hit is terminal and only affects the struck climber, near miss survives", () => {
+  const s = rockfall(1, rocks),
+    p = player(),
+    other = player("two");
+  let warned = 0;
+  for (let i = 1; i <= 3600 && !p.out; i++) {
+    const t = i / 60;
+    if (!warned && danger(p, s, t)) warned = t;
+    step(p, { ...empty, z: -1, e: true }, 1 / 60, env, t, [], s);
+  }
+  expect(p.out).toBeGreaterThan(0);
+  expect(warned).toBeGreaterThan(0);
+  expect(p.out - warned).toBeGreaterThan(0.6);
+  const saved = { ...p };
+  step(p, { ...empty, z: 1, j: true }, 1 / 60, env, p.out + 2, [], s);
+  expect(p).toEqual(saved);
+  expect(other.out).toBe(0);
+  const b = at(s, p.out).find((b) => contact(p, b))!;
+  expect(contact({ ...p, x: b.x + b.r + 0.3 }, b)).toBe(false);
+  expect(player().out).toBe(0);
+});
+test("a timed sidestep changes the outcome on the same mountain", () => {
+  const s = rockfall(4, rocks);
+  function attempt(dodge: boolean) {
+    const p = player(),
+      taken: number[] = [];
+    for (let i = 1; i <= 3600 && !p.finish && !p.out; i++)
+      step(
+        p,
+        { ...empty, z: -1, e: true, x: dodge && i >= 174 && i <= 197 ? -1 : 0 },
+        1 / 60,
+        env,
+        i / 60,
+        taken,
+        s,
+      );
+    return p;
+  }
+  expect(attempt(false).out).toBeGreaterThan(0);
+  const survivor = attempt(true);
+  expect(survivor.finish).toBeGreaterThan(40);
+  expect(survivor.finish).toBeLessThan(60);
+  expect(survivor.drinks).toBeGreaterThan(0);
 });

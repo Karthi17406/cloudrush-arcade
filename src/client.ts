@@ -1,7 +1,9 @@
+import { rockfall } from "./rockfall";
 import { create } from "zustand";
 import { io } from "socket.io-client";
 import {
   player,
+  rocks,
   physics,
   step,
   clamp,
@@ -36,6 +38,8 @@ export const sim = {
   focus: player(),
   camera: [0, 0.36, 9.4],
   watch: 0,
+  stream: rockfall(0, rocks),
+  shake: 0,
 };
 const tape: { p: P; t: number; taken: number[] }[] = [];
 let cursor = 0;
@@ -62,13 +66,14 @@ export function steer(pointer: number, direction?: string) {
   if (direction) pad.set(pointer, direction);
   else pad.delete(pointer);
 }
+let drag: { id: number; x: number; y: number } | undefined;
 function clearControls() {
+  drag = undefined;
   keys.clear();
   pad.clear();
 }
 export function page(page: string) {
   clearControls();
-  document.exitPointerLock?.();
   set({ page, paused: !!page && ["solo", "practice"].includes(get().mode) });
 }
 export function home() {
@@ -80,6 +85,8 @@ export function home() {
 }
 export function solo(practice = false) {
   tape.length = 0;
+  sim.watch = 0;
+  sim.stream = rockfall(crypto.getRandomValues(new Uint32Array(1))[0], rocks);
   const { name, color } = get();
   sim.players = [player("solo", name || "Scout", color)];
   sim.focus = sim.players[0];
@@ -127,6 +134,8 @@ function record() {
 }
 sock.on("room", (r) => {
   const changed = get().mode !== r.phase;
+  if (r.seed && sim.stream.seed !== r.seed)
+    sim.stream = rockfall(r.seed, rocks);
   sim.players = r.players;
   sim.t = r.t;
   sim.taken = r.taken;
@@ -143,6 +152,7 @@ export function send(action: string) {
   sock.emit(action, get().color);
 }
 window.onkeydown = (e) => {
+  if (document.querySelector(".cloudrush-landing")) return;
   if (e.code === "Escape") {
     page(get().page ? "" : "Settings");
     return;
@@ -161,15 +171,42 @@ window.onkeyup = (e) => {
   if (!["KeyR", "Space", "KeyF"].includes(e.code)) keys.delete(e.code);
 };
 window.onblur = clearControls;
-window.onmousemove = (e) => {
-  const view = sim.camera;
-  if (!pad.size && !get().page && (e.buttons || document.pointerLockElement)) {
-    view[0] -= e.movementX * 0.004 * get().sense;
-    view[1] = clamp(view[1] + e.movementY * 0.004 * get().sense, -0.6, 1.5);
-  }
+export const orbitControls: React.HTMLAttributes<HTMLDivElement> = {
+  onPointerDown(e) {
+    if (e.button !== 0 || drag || get().page) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  },
+  onPointerMove(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    if (!(e.buttons & 1)) {
+      drag = undefined;
+      return;
+    }
+    const scale = get().sense * 0.004;
+    sim.camera[0] -= (e.clientX - drag.x) * scale;
+    sim.camera[1] = clamp(
+      sim.camera[1] + (e.clientY - drag.y) * scale,
+      -0.6,
+      1.5,
+    );
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+  },
+  onPointerUp: finishDrag,
+  onPointerCancel: finishDrag,
+  onLostPointerCapture: finishDrag,
+  onDoubleClick() {
+    sim.camera.splice(0, 3, 0, 0.36, 9.4);
+  },
+  onWheel(e) {
+    sim.camera[2] = clamp(sim.camera[2] + e.deltaY * 0.005, 4, 13);
+  },
 };
-window.onwheel = (e) =>
-  (sim.camera[2] = clamp(sim.camera[2] + e.deltaY * 0.005, 4, 13));
+function finishDrag(e: React.PointerEvent<HTMLDivElement>) {
+  if (drag?.id === e.pointerId) drag = undefined;
+}
 function input() {
   const buttons = [...pad.values()];
   const pressed = (letter: string, direction: string) =>
@@ -199,10 +236,10 @@ export function frame() {
   const { mode, paused, id } = get();
   const me = sim.players.find((p) => p.id === id) || sim.players[0];
   if (!me) return;
-  const rest = sim.players.filter((p) => !p.finish);
+  const rest = sim.players.filter((p) => !p.finish && !p.out);
   sim.focus =
-    me.finish && sim.watch && rest.length
-      ? rest[(sim.watch - 1) % rest.length]
+    (me.out || (me.finish && sim.watch)) && rest.length
+      ? rest[(me.out ? sim.watch : sim.watch - 1) % rest.length]
       : me;
   if (mode === "replay") {
     cursor += dt * 20;
@@ -219,7 +256,7 @@ export function frame() {
     return;
   }
   if (mode === "race") {
-    if (now - last >= 49 && sock.connected) {
+    if (!me.out && now - last >= 49 && sock.connected) {
       last = now;
       sock.volatile.emit("input", input());
     }
@@ -238,15 +275,19 @@ export function frame() {
       env,
       mode === "practice" ? sim.t % 60 : sim.t,
       sim.taken,
+      sim.stream,
     );
     if (
       mode === "solo" &&
-      ((sim.t >= 0 && sim.t >= tape.length * 0.1) || me.finish)
+      ((sim.t >= 0 && sim.t >= tape.length * 0.1) || me.finish || me.out)
     )
       tape.push({ p: { ...me }, t: sim.t, taken: [...sim.taken] });
-    if (me.finish || (sim.t >= 60 && mode === "solo")) {
+    if (me.out || me.finish || (sim.t >= 60 && mode === "solo")) {
       if (mode === "practice") {
-        solo();
+        if (me.out) {
+          page("");
+          set({ mode: "practiceOver", t: sim.t });
+        } else solo();
         return;
       }
       record();

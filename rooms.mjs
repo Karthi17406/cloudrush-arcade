@@ -1,5 +1,14 @@
+import { rockfall } from "./src/rockfall.ts";
 import { Server } from "socket.io";
-import { player, empty, physics, step, rescue, clamp } from "./src/game.ts";
+import {
+  rocks,
+  player,
+  empty,
+  physics,
+  step,
+  rescue,
+  clamp,
+} from "./src/game.ts";
 import { randomUUID, randomInt } from "node:crypto";
 export function rooms(http, save) {
   const io = new Server(http, { maxHttpBufferSize: 4096 }),
@@ -7,6 +16,7 @@ export function rooms(http, save) {
     env = physics();
   const snapshot = (r) => ({
     code: r.code,
+    seed: r.stream?.seed,
     phase: r.phase,
     host: r.members[0]?.p.id,
     players: r.members.map((m) => ({
@@ -15,11 +25,12 @@ export function rooms(http, save) {
       ready: m.ready,
     })),
     taken: r.taken,
-    t: r.start ? (Date.now() - r.start) / 1000 : 0,
+    t: r.start ? (r.frame ? r.frame / 60 : (Date.now() - r.start) / 1000) : 0,
   });
   const push = (r) => io.to(r.code).emit("room", snapshot(r));
   function reset(r) {
     r.phase = "lobby";
+    r.stream = undefined;
     r.start = 0;
     r.taken = [];
     r.used = [];
@@ -99,6 +110,7 @@ export function rooms(http, save) {
       r.phase = "race";
       r.start = Date.now() + 3000;
       r.frame = 0;
+      r.stream = rockfall(randomInt(1, 2147483647), rocks);
       r.members.forEach((a, i) => {
         a.p.x += i * 0.65;
       });
@@ -155,7 +167,7 @@ export function rooms(http, save) {
         const t = ++r.frame / 60;
         for (const a of r.members) {
           const k = now - a.last < 400 ? a.input : { ...empty };
-          step(a.p, k, 1 / 60, env, t, r.taken);
+          step(a.p, k, 1 / 60, env, t, r.taken, r.stream);
           if (k.r)
             for (const b of r.members)
               if (b.sock && rescue(a.p, b.p, t, r.used)) {
@@ -168,7 +180,7 @@ export function rooms(http, save) {
           k.j = k.r = k.f = false;
         }
       }
-      if (limit === 3600 || r.members.every((a) => a.p.finish)) {
+      if (limit === 3600 || r.members.every((a) => a.p.finish || a.p.out)) {
         r.phase = "results";
         r.ended = now;
         r.members.forEach((a) => save(a.p, "team"));

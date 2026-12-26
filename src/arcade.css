@@ -1,0 +1,175 @@
+.cloudrush-landing {
+  width: 100%;
+  position: fixed;
+  inset: 0;
+  transform: none;
+  isolation: isolate;
+  overflow: auto;
+  background: #12102b;
+  padding: 0 7vw;
+}
+.cloudrush-landing video {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -3;
+}
+.arcade-hero,
+.arcade-games {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100dvh;
+  padding: 64px 0;
+}
+.arcade-hero {
+  position: relative;
+}
+.scroll-hint {
+  position: absolute;
+  bottom: 5dvh;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-size: 14px;
+  text-shadow: 0 1px 5px #111;
+}
+.arcade-games {
+  width: min(100%, 760px);
+}
+.choices {
+  width: 100%;
+}
+.arcade-content :is(h2, p) {
+  text-shadow: 0 2px 10px #090921bb;
+}
+.arcade-content {
+  width: 100%;
+}
+.cloudrush-landing h1 {
+  font-size: 10vw;
+  background: linear-gradient(115deg, #c3ffac, #70dc87 46%, #38b998);
+  background-clip: text;
+  color: transparent;
+}
+.arcade-content h1 span {
+  display: block;
+  font-size: 0.55em;
+  letter-spacing: 0.42em;
+  color: inherit;
+}
+.arcade-content p {
+  margin: 1.4em 0;
+  letter-spacing: 0.06em;
+}
+.cloudrush-landing button {
+  margin: 0;
+  background: #88fbff;
+  color: #15132d;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  min-height: 44px;
+}
+.cloudrush-landing button:hover {
+  filter: brightness(1.2);
+}
+.cloudrush-landing .motion,
+.arcade-content .return {
+  background: #12102b99;
+  color: white;
+  padding: 10px;
+}
+.cloudrush-landing .motion {
+  position: fixed;
+  z-index: 3;
+  right: 18px;
+  top: 18px;
+}
+.arcade-content .return {
+  margin-top: 20px;
+}
+.choices,
+.signals {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+  grid-template-columns: repeat(2, 1fr);
+}
+.choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  text-align: left;
+  gap: 14px;
+  background: #15132dd9;
+  color: white;
+  padding: 20px;
+  font-size: 26px;
+}
+.choices button:hover,
+.choices button:focus-visible {
+  border-color: cyan;
+  background: #342358;
+}
+.choices svg {
+  color: #88fbff;
+}
+.choices span {
+  font: 600 14px Nunito;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.signals {
+  grid-template-columns: repeat(3, 1fr);
+  width: min(100%, 42vh, 360px);
+}
+.signals button {
+  aspect-ratio: 1;
+  padding: 0;
+  background: #15132dd9;
+  touch-action: manipulation;
+}
+.signals .active {
+  background: #88fbff;
+}
+@media (max-width: 760px) {
+  .cloudrush-landing {
+    padding: 0 6vw;
+    text-align: center;
+  }
+  .arcade-content {
+    width: 100%;
+  }
+  .arcade-content h1 {
+    font-size: 17vw;
+  }
+  .arcade-hero,
+  .arcade-games {
+    align-items: center;
+  }
+  .choices {
+    grid-template-columns: 1fr;
+  }
+  .choices button {
+    padding: 12px;
+    font-size: 20px;
+  }
+  .signals {
+    margin: 0;
+  }
+}
+.wire-field {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -2;
+}
+
+.cloudrush-landing .music {
+  right: 76px;
+}
