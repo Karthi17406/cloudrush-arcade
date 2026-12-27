@@ -152,7 +152,7 @@ export function send(action: string) {
   sock.emit(action, get().color);
 }
 window.onkeydown = (e) => {
-  if (document.querySelector(".cloudrush-landing")) return;
+  if (document.querySelector(".cloudrush-landing, .cf")) return;
   if (e.code === "Escape") {
     page(get().page ? "" : "Settings");
     return;

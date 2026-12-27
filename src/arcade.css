@@ -39,9 +39,6 @@
 .arcade-games {
   width: min(100%, 760px);
 }
-.choices {
-  width: 100%;
-}
 .arcade-content :is(h2, p) {
   text-shadow: 0 2px 10px #090921bb;
 }
@@ -91,36 +88,11 @@
 .arcade-content .return {
   margin-top: 20px;
 }
-.choices,
 .signals {
   display: grid;
   gap: 10px;
   margin-top: 20px;
   grid-template-columns: repeat(2, 1fr);
-}
-.choices button {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  text-align: left;
-  gap: 14px;
-  background: #15132dd9;
-  color: white;
-  padding: 20px;
-  font-size: 26px;
-}
-.choices button:hover,
-.choices button:focus-visible {
-  border-color: cyan;
-  background: #342358;
-}
-.choices svg {
-  color: #88fbff;
-}
-.choices span {
-  font: 600 14px Nunito;
-  text-transform: none;
-  letter-spacing: 0;
 }
 .signals {
   grid-template-columns: repeat(3, 1fr);
@@ -129,7 +101,7 @@
 .signals button {
   aspect-ratio: 1;
   padding: 0;
-  background: #15132dd9;
+  background: #071b2dea;
   touch-action: manipulation;
 }
 .signals .active {
@@ -150,13 +122,6 @@
   .arcade-games {
     align-items: center;
   }
-  .choices {
-    grid-template-columns: 1fr;
-  }
-  .choices button {
-    padding: 12px;
-    font-size: 20px;
-  }
   .signals {
     margin: 0;
   }
@@ -172,4 +137,119 @@
 
 .cloudrush-landing .music {
   right: 76px;
+}
+
+.arcade-bar {
+  position: absolute;
+  inset: 14px 110px auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.arcade-brands {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.35em 1em;
+  font-size: clamp(9px, 2.8vw, 13px);
+  color: #67caff;
+  background: linear-gradient(110deg, #162b41, #142838);
+  border: 1px solid #55c6ff66;
+  border-radius: 1.8em 0.6em;
+  isolation: isolate;
+}
+/* Display only the two logo regions from the supplied reference. */
+.cloud9-mark,
+.jetbrains-mark {
+  background: url("/arcade-brands.png") no-repeat;
+  background-size: 28.7em 6.2em;
+  mix-blend-mode: lighten;
+}
+.cloud9-mark {
+  width: 4.6em;
+  height: 4.5em;
+  background-position: -4.3em -0.6em;
+}
+.jetbrains-mark {
+  width: 8.2em;
+  height: 2em;
+  background-position: -17.3em -1.85em;
+}
+.arcade-hero {
+  padding-top: 110px;
+}
+.fan-links,
+.fan-label,
+.road-nine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font:
+    800 12px Nunito,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #77d3ff;
+}
+.fan-links {
+  gap: 24px;
+}
+.arcade-content a {
+  color: white;
+  text-decoration: none;
+  padding: 10px 0;
+  border-bottom: 2px solid #56bdff;
+}
+.arcade-content a:hover {
+  color: #88dcff;
+}
+.fan-label {
+  margin-bottom: 14px;
+  text-shadow: 0 1px 5px black;
+}
+.fan-label:before {
+  content: "";
+  width: 36px;
+  height: 3px;
+  background: linear-gradient(90deg, #4bbfff, #86efb6);
+}
+.road-nine {
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.road-nine div {
+  display: flex;
+  gap: 3px;
+}
+.road-nine i {
+  width: 10px;
+  height: 16px;
+  transform: skewX(-12deg);
+  background: #203f58;
+}
+.road-nine .lit {
+  background: #67d3ff;
+  box-shadow: 0 0 7px #46befe77;
+}
+@media (max-width: 760px) {
+  .arcade-bar {
+    right: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .fan-links {
+    font-size: 11px;
+  }
+  .arcade-hero {
+    padding-top: 150px;
+  }
+  .road-nine {
+    justify-content: center;
+  }
+}
+@media (max-height: 550px) {
+  .arcade-hero {
+    padding-bottom: 90px;
+  }
 }

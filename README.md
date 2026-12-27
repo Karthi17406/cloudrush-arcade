@@ -83,3 +83,16 @@ See [architecture](ARCHITECTURE.md), [credits](ASSETS.md) and [license](LICENSE)
 This is a playable event prototype. The two trails retain their stepped collision bounds. Cosmetic stone relief, trees and camp props have no separate collision. Extreme angles can still show intersections. The rig is procedural and does not solve exact hand or foot contacts. Solo replay uses local snapshots. Networking uses snapshot smoothing without rollback. There is no music track. Further physical-device testing, public-server hardening and route balancing are recommended.
 
 The performance script samples WebGL clears of the main canvas during five seconds of climbing in headless Chrome at 1280 × 720 per preset. It approximates submitted frames and cannot measure display refresh or GPU completion. Use the Chrome Performance panel on the event laptop to confirm actual presentation.
+
+## Cloudfall — 60 Seconds to Core
+
+Open `/#cloudfall` on the arcade server, or scroll to the game picker. Type a nickname or leave it empty for Guest. Drag horizontally, or hold A/D or the arrow keys. Turn openings beneath the orb. Red stripes end the run unless a shield or smash absorbs the hit. Violet decks flash before they collapse.
+
+- Challenge uses the same 48-deck seed and 60-second limit for everyone. The three-second countdown is separate. Difficulty changes affect newly generated decks, preserving the visible route.
+- Endless generates more decks until impact or a tap on the finish flag. Practice has no timer or board submission. Press Escape to pause or restart practice.
+- A clear gives 10 points. Three uninterrupted clears give 50 extra and two automatic smashes. Five give 100 extra. Each smash gives another 30. Gold rings give 25 each and three charge a smash. The core gives 500 plus 10 per full challenge second left.
+- Sound effects are synthesized in the browser. The music toggle uses the existing arcade MP3. The menu enters a silent autopilot demonstration after 18 seconds without input.
+
+The Express server replays input at 120 Hz before accepting a score in SQLite. Challenge and Endless boards sort by score, then shortest survival time for ties. The arcade points board compares best runs per nickname and mode. A reference score of 1,500 in Cloudfall or 2,000 in Skybound maps to 1,000 AP, with linear scaling. Signal Rush has no server score feed. Local records use browser storage. Guest names are not authenticated. Replay verification checks the physics and scoring but cannot prove a human provided the inputs.
+
+Run `npm test` for engine and server checks. Run `npm run build` and then `node cloudfall-check.mjs` for Chrome integration checks. The latter launches the production server with a private in-memory database on port 5296 (override with CHECK_PORT) and waits for a real timed round.
