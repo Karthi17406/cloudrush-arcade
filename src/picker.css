@@ -224,20 +224,10 @@
     font-size: clamp(31px, 9vw, 52px);
   }
 }
-@media (min-width: 1060px) {
-  .game-deck {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .game-info h3 {
-    font-size: clamp(36px, 3.3vw, 52px);
-  }
-}
-@media (min-width: 761px) and (max-width: 1059px) {
-  .fall-tile {
-    grid-column: 1/-1;
-    width: 49%;
-    justify-self: center;
-  }
+.pulse-tile {
+  --accent: #8affca;
+  --edge: #53dffa;
+  --surface: #063443;
 }
 .fall-tile {
   --accent: #bcabff;
@@ -245,7 +235,7 @@
   --surface: #18265b;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .picker[data-paused="false"] .fall-tile img {
+  .picker[data-paused="false"] :is(.fall-tile, .pulse-tile) img {
     animation: cf-preview 7s ease-in-out infinite alternate;
   }
   @keyframes cf-preview {
