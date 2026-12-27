@@ -1,0 +1,257 @@
+.cloudrush-landing .arcade-games:has(.picker) {
+  width: min(100%, 1200px);
+  margin: auto;
+  padding: 76px 0 48px;
+}
+.picker {
+  width: 100%;
+  text-align: center;
+}
+.picker-kicker {
+  width: fit-content;
+  margin: auto;
+  padding: 6px 15px;
+  border-radius: 14px;
+  background: #03101deb;
+
+  font:
+    800 clamp(10px, 1vw, 13px) Nunito,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: #88dcff;
+}
+.picker-kicker span {
+  color: #b7ffc7;
+  display: inline-block;
+}
+.picker-kicker span:before {
+  content: "/";
+  margin: 0 14px;
+  color: white;
+}
+.picker h2 {
+  margin: 10px 0 clamp(22px, 3vw, 40px);
+  font: 800 clamp(38px, 5vw, 78px)/1 var(--title);
+  letter-spacing: -0.015em;
+  color: white;
+  transform: skewX(-8deg);
+  text-shadow: 0 3px 18px #01070f;
+}
+.game-deck {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(18px, 2.4vw, 36px);
+}
+.game-tile {
+  --accent: #ffcf65;
+  --edge: #ffae39;
+  --surface: #192e3b;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  border-radius: 20px;
+  background: linear-gradient(152deg, var(--surface) 35%, #07111f 93%);
+  box-shadow: 0 16px 44px #0009;
+  transition:
+    transform 0.35s ease,
+    box-shadow 0.35s,
+    border-color 0.35s;
+}
+.signal-tile {
+  --accent: #67f6ff;
+  --edge: #4cb9ff;
+  --surface: #0a2250;
+}
+.game-preview {
+  aspect-ratio: 16/9;
+  position: relative;
+  overflow: hidden;
+}
+.game-preview:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 80%, #07111f77);
+  border-bottom: 2px solid var(--accent);
+}
+.game-preview > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.6s;
+}
+.game-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: clamp(18px, 2vw, 30px);
+}
+.game-info h3 {
+  margin: 0;
+  font: 800 clamp(38px, 4vw, 60px)/1 var(--title);
+  transform: skewX(-8deg);
+  text-transform: uppercase;
+  letter-spacing: -0.015em;
+}
+.game-subtitle {
+  margin-top: 7px;
+  color: var(--accent);
+  font: 800 clamp(17px, 1.55vw, 23px) var(--title);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+.picker .game-info p {
+  margin: 10px 0 18px;
+  font:
+    600 16px/1.45 Nunito,
+    sans-serif;
+  letter-spacing: 0;
+  color: #d4e1ed;
+}
+.game-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: auto;
+  margin-bottom: 22px;
+}
+.game-tags span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  background: #ffffff0b;
+  border: 1px solid #ffffff20;
+  padding: 6px 8px;
+  font:
+    800 12px Nunito,
+    sans-serif;
+  color: #edf6ff;
+}
+.game-tags svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+.picker button.launch-game {
+  width: 100%;
+  min-height: 51px;
+  background: linear-gradient(105deg, var(--accent), var(--edge));
+  color: #061325;
+  border: 0;
+  border-radius: 9px;
+  font: 800 22px var(--title);
+  letter-spacing: 0.09em;
+  transition:
+    filter 0.2s,
+    transform 0.2s;
+}
+.launch-game:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 4px;
+}
+.game-tile:is(:hover, :focus-within) {
+  border-color: var(--accent);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+@keyframes orbit-target {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes target-light {
+  to {
+    filter: drop-shadow(0 0 13px #18faff);
+  }
+}
+@keyframes lift-sparks {
+  to {
+    transform: translateY(-13px);
+    opacity: 0.5;
+  }
+}
+@keyframes deck-entry {
+  from {
+    opacity: 0.2;
+    translate: 0 24px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .picker[data-paused="false"] .orb-spin {
+    animation: orbit-target 26s linear infinite;
+  }
+  .picker[data-paused="false"] .orb-glow {
+    animation: target-light 1.7s ease-in-out infinite alternate;
+  }
+  .picker[data-paused="false"] .spark-field {
+    animation: lift-sparks 3s ease-in-out infinite alternate;
+  }
+  @supports (animation-timeline: view()) {
+    .picker[data-paused="false"] .game-tile {
+      animation: deck-entry linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 36%;
+    }
+    .picker[data-paused="false"] .signal-tile {
+      animation-range: entry 0% entry 46%;
+    }
+  }
+  @media (hover: hover) {
+    .game-tile:hover {
+      transform: translateY(-4px) scale(1.008);
+    }
+    .game-tile:hover .arena-art {
+      transform: scale(1.035);
+    }
+  }
+}
+@media (max-width: 760px) {
+  .game-deck {
+    grid-template-columns: 1fr;
+  }
+  .picker-kicker span {
+    display: block;
+    margin-top: 4px;
+  }
+  .picker-kicker span:before {
+    display: none;
+  }
+  .picker h2 {
+    font-size: clamp(31px, 9vw, 52px);
+  }
+}
+@media (min-width: 1060px) {
+  .game-deck {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .game-info h3 {
+    font-size: clamp(36px, 3.3vw, 52px);
+  }
+}
+@media (min-width: 761px) and (max-width: 1059px) {
+  .fall-tile {
+    grid-column: 1/-1;
+    width: 49%;
+    justify-self: center;
+  }
+}
+.fall-tile {
+  --accent: #bcabff;
+  --edge: #78ddff;
+  --surface: #18265b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .picker[data-paused="false"] .fall-tile img {
+    animation: cf-preview 7s ease-in-out infinite alternate;
+  }
+  @keyframes cf-preview {
+    to {
+      transform: scale(1.08);
+      filter: brightness(1.14);
+    }
+  }
+}

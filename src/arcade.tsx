@@ -1,14 +1,10 @@
+import { lazy, Suspense } from "react";
+import { GamePicker } from "./GamePicker";
 import { WireField } from "./WireField";
 import { useEffect, useRef, useState } from "react";
-import {
-  MountainSnow,
-  Crosshair,
-  Pause,
-  Play,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { Award, Crosshair, Pause, Play, Volume2, VolumeX } from "lucide-react";
 
+const Cloudfall = lazy(() => import("./cloudfall/Cloudfall"));
 function MenuMusic() {
   const track = useRef<HTMLAudioElement>(null);
   const [audible, setAudible] = useState(false);
@@ -45,7 +41,7 @@ function MenuMusic() {
   );
 }
 
-function Signal() {
+function Signal({ unlock }: { unlock: () => void }) {
   const [hits, score] = useState(0);
   const [target, move] = useState(4);
   const [remaining, tick] = useState(15);
@@ -61,6 +57,15 @@ function Signal() {
   return (
     <>
       <h2>Signal Rush</h2>
+      <div className="road-nine" role="status">
+        <Award size={19} />
+        {hits >= 9 ? "Cloud9 fan badge earned" : "Road to 9 · " + hits + " / 9"}
+        <div aria-hidden>
+          {Array.from({ length: 9 }, (_, i) => (
+            <i key={i} className={i < hits ? "lit" : ""} />
+          ))}
+        </div>
+      </div>
       {end && remaining ? (
         <>
           <p>
@@ -74,6 +79,7 @@ function Signal() {
                 className={i === target ? "active" : ""}
                 onClick={() => {
                   if (i !== target || performance.now() >= end) return;
+                  if (hits === 8) unlock();
                   score((h) => h + 1);
                   move((target + 1 + Math.floor(Math.random() * 8)) % 9);
                 }}
@@ -88,7 +94,7 @@ function Signal() {
           <p>
             {end
               ? hits + (hits === 1 ? " hit" : " hits") + " in 15 seconds"
-              : "Tap as many glowing targets as you can in 15 seconds."}
+              : "Tap 9 glowing targets in 15 seconds to earn the Cloud9 fan badge. Keep going for a higher score."}
           </p>
           <button
             onClick={() => {
@@ -106,17 +112,44 @@ function Signal() {
 }
 
 export function Arcade({ launch }: { launch: () => void }) {
+  const [fall, openFall] = useState(location.hash === "#cloudfall");
+  useEffect(() => {
+    const sync = () => {
+      const active = location.hash === "#cloudfall";
+      openFall(active);
+      if (!active && location.hash === "#games")
+        requestAnimationFrame(() => games.current?.scrollIntoView());
+    };
+    window.addEventListener("hashchange", sync);
+    sync();
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
   const [playing, setPlaying] = useState(false);
+  const [earned, earn] = useState(
+    () => sessionStorage.getItem("road-nine") === "yes",
+  );
   const games = useRef<HTMLDivElement>(null);
   const [paused, pause] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
+    if (fall) return;
     const bg = video.current!;
+    bg.defaultPlaybackRate = bg.playbackRate = 0.95;
     if (paused) bg.pause();
     else bg.play().catch(() => pause(true));
-  }, [paused]);
+  }, [paused, fall]);
+  if (fall)
+    return (
+      <Suspense fallback={<div className="cf">Loading Cloudfall…</div>}>
+        <Cloudfall
+          back={() => {
+            location.hash = "games";
+          }}
+        />
+      </Suspense>
+    );
   return (
     <main className="cloudrush-landing">
       <video
@@ -138,35 +171,58 @@ export function Arcade({ launch }: { launch: () => void }) {
       </button>
       <div className="arcade-content">
         <div className="arcade-hero">
+          <div className="arcade-bar">
+            <div
+              className="arcade-brands"
+              role="img"
+              aria-label="Cloud9 × JetBrains"
+            >
+              <span className="cloud9-mark" />
+              <span aria-hidden>×</span>
+              <span className="jetbrains-mark" />
+            </div>
+            <div className="fan-links" role="navigation" aria-label="Arcade">
+              <a href="#games">Games ↓</a>
+              <a
+                href="https://cloud9.gg/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Cloud9 ↗
+              </a>
+            </div>
+          </div>
+          <div className="fan-label">Cloud9 fan arcade</div>
           <h1>
             CLOUDRUSH<span>ARCADE</span>
           </h1>
           <p>Every second counts.</p>
-          <div className="scroll-hint">Games ↓</div>
+          <a href="#games" className="scroll-hint">
+            Games ↓
+          </a>
         </div>
-        <div className="arcade-games" ref={games}>
+        <div className="arcade-games" id="games" ref={games}>
           {!playing ? (
-            <>
-              <h2>Choose a game</h2>
-              <div className="choices">
-                <button onClick={launch}>
-                  <MountainSnow />
-                  Skybound<span>60s climb · Solo or team</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setPlaying(true);
-                    games.current?.scrollIntoView();
-                  }}
-                >
-                  <Crosshair />
-                  Signal Rush<span>15s reflex test · Solo</span>
-                </button>
-              </div>
-            </>
+            <GamePicker
+              fall={() => {
+                location.hash = "cloudfall";
+              }}
+              launch={launch}
+              earned={earned}
+              paused={paused}
+              signal={() => {
+                setPlaying(true);
+                games.current?.scrollIntoView();
+              }}
+            />
           ) : (
             <>
-              <Signal />
+              <Signal
+                unlock={() => {
+                  earn(true);
+                  sessionStorage.setItem("road-nine", "yes");
+                }}
+              />
               <button className="return" onClick={() => setPlaying(false)}>
                 ← Back to games
               </button>
