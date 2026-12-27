@@ -259,6 +259,38 @@ export function GamePicker({
             </button>
           </div>
         </div>
+        <div className="game-tile pulse-tile">
+          <div className="game-preview">
+            <img
+              src="/cloudpulse.jpg"
+              alt="A wave ship zigzags between luminous canyon walls"
+            />
+          </div>
+          <div className="game-info">
+            <h3>CloudPulse</h3>
+            <div className="game-subtitle">Endless Wave</div>
+            <p>Ride the signal. Thread precision gates. Survive the rift.</p>
+            <div className="game-tags">
+              <span>
+                <User /> Solo
+              </span>
+              <span>∞ Endless</span>
+              <span>
+                <Award /> Ranked
+              </span>
+            </div>
+            <button
+              className="launch-game"
+              onClick={() => {
+                location.hash = "cloudpulse";
+              }}
+              aria-label="Play now — CloudPulse"
+            >
+              <Play size={18} fill="currentColor" />
+              Play now
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

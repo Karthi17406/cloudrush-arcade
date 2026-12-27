@@ -1,8 +1,10 @@
+import { pulseBoard } from "./pulse-board.mjs";
 import { cloudfallBoard } from "./cloudfall-board.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { score, player } from "./src/game.ts";
 export function board(app, file = process.env.DB_PATH || "skybound.sqlite") {
   const db = new DatabaseSync(file);
+  pulseBoard(app, db);
   cloudfallBoard(app, db);
   db.exec(
     "CREATE TABLE IF NOT EXISTS runs(name TEXT,mode TEXT,score INTEGER,finish REAL,day TEXT DEFAULT CURRENT_DATE)",

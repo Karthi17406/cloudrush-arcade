@@ -96,3 +96,13 @@ Open `/#cloudfall` on the arcade server, or scroll to the game picker. Type a ni
 The Express server replays input at 120 Hz before accepting a score in SQLite. Challenge and Endless boards sort by score, then shortest survival time for ties. The arcade points board compares best runs per nickname and mode. A reference score of 1,500 in Cloudfall or 2,000 in Skybound maps to 1,000 AP, with linear scaling. Signal Rush has no server score feed. Local records use browser storage. Guest names are not authenticated. Replay verification checks the physics and scoring but cannot prove a human provided the inputs.
 
 Run `npm test` for engine and server checks. Run `npm run build` and then `node cloudfall-check.mjs` for Chrome integration checks. The latter launches the production server with a private in-memory database on port 5296 (override with CHECK_PORT) and waits for a real timed round.
+
+## CloudPulse — Endless Wave
+
+Open `/#cloudpulse`. Hold the mouse, touch the play area, or hold Up Arrow or Space to climb. Release to dive. Pink portals flip the controls until the next normal portal. Collect three gold shards to absorb one collision. End a flight with the flag, or keep flying until impact. Practice retries from the last section boundary and offers a slower flight speed.
+
+Survival earns 10 points per full second. Each section gives 20, each fragment 25 and each new dimension 100. Precision gates (50) and near misses (15) build a multiplier up to 5× when chained within four seconds. Milestones at 30 seconds and 1, 2, 5, 10 and 20 minutes never end a flight. The shared board converts 3,000 CloudPulse points to 1,000 arcade points.
+
+The server verifies fixed-step inputs every five seconds and stores completed competitive flights in SQLite. Active verification state is local to one server process. Interrupted uploads or a server restart can leave only a local personal best. Practice never opens a ranking session. For live events use one server or sticky sessions with shared storage. Guest names are public and unauthenticated.
+
+Run `npm test` for simulation and leaderboard tests, including long flights. After `npm run build`, run `node pulse-check.mjs` for a Chrome smoke test on port 5297 with an in-memory database.
