@@ -1,7 +1,21 @@
 .cloudrush-landing .arcade-games:has(.picker) {
+  position: relative;
+  isolation: isolate;
   width: min(100%, 1200px);
   margin: auto;
   padding: 76px 0 48px;
+}
+/* Extend the tint to the viewport edges without widening the scroll area. */
+.arcade-games:has(.picker)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: black;
+  box-shadow: 0 0 0 100vw black;
+  clip-path: inset(0 -100vw);
+  opacity: 0.65;
 }
 .picker {
   width: 100%;
