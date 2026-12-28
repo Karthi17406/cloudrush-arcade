@@ -24,7 +24,8 @@ export function cloudfallBoard(app, db) {
       .prepare(
         `SELECT name,mode,max(score) score FROM runs GROUP BY name,mode
  UNION ALL SELECT name,'cloudfall-'||mode,max(score) FROM fall_runs GROUP BY name,mode
- UNION ALL SELECT name,'cloudpulse',max(score) FROM pulse_runs GROUP BY name`,
+ UNION ALL SELECT name,'cloudpulse',max(score) FROM pulse_runs GROUP BY name
+ UNION ALL SELECT name,'cloudslice',max(score) FROM slice_runs GROUP BY name`,
       )
       .all();
     res.json(

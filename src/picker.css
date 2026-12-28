@@ -238,6 +238,24 @@
     font-size: clamp(31px, 9vw, 52px);
   }
 }
+.slice-tile {
+  --accent: #ffde66;
+  --edge: #76f7ff;
+  --surface: #145579;
+}
+@media (min-width: 761px) {
+  .game-deck .slice-tile {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    align-items: center;
+  }
+  .slice-tile .game-preview {
+    height: 100%;
+    width: 100%;
+    aspect-ratio: auto;
+  }
+}
 .pulse-tile {
   --accent: #8affca;
   --edge: #53dffa;
@@ -249,7 +267,7 @@
   --surface: #18265b;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .picker[data-paused="false"] :is(.fall-tile, .pulse-tile) img {
+  .picker[data-paused="false"] :is(.fall-tile, .pulse-tile, .slice-tile) img {
     animation: cf-preview 7s ease-in-out infinite alternate;
   }
   @keyframes cf-preview {
