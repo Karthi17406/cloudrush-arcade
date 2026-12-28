@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Flag,
   ArrowLeft,
@@ -8,20 +8,28 @@ import {
   Pause,
   Music,
   RotateCcw,
-  Shield,
   ChevronRight,
 } from "lucide-react";
 import { get, set } from "../client";
 import { makeScene } from "./scene";
-import { effects } from "./audio";
+import { foley } from "./foley";
+import { upload } from "./submit";
 import {
-  CORE,
+  profile as progress,
+  save,
+  reward,
+  levels,
+  themes,
+  skins,
+} from "./rewards";
+import {
+  multiplier,
+  dailySeed,
   HZ,
-  SEED,
   createRun,
   step,
-  wrap,
-  rotation,
+  pilot,
+  keySpeed,
   type Mode,
   type Run,
 } from "./engine";
@@ -29,10 +37,18 @@ import { arcadePoints } from "./points";
 import "./cloudfall.css";
 
 type Page =
-  "menu" | "help" | "board" | "count" | "run" | "paused" | "ending" | "results";
+  | "menu"
+  | "help"
+  | "board"
+  | "settings"
+  | "locker"
+  | "run"
+  | "paused"
+  | "ending"
+  | "results";
 type Row = { name: string; score: number; points: number; mode?: string };
 const labels = {
-  challenge: "60-second challenge",
+  daily: "Daily descent",
   endless: "Endless mode",
   practice: "Practice",
 };
@@ -50,12 +66,15 @@ function controller() {
     origin: 0,
     pauseAt: 0,
     finishAt: 0,
-    inputs: [] as number[],
+    net: null as ReturnType<typeof upload> | null,
+    skin: 0,
+    theme: -1,
+    record: false,
+    personalBest: 0,
     name: "",
-    sound: effects(),
+    sound: foley(),
     volume: 0,
-    id: 0,
-    clock: 0,
+
     auto: false,
     idle: performance.now(),
     lastCue: "",
@@ -63,8 +82,25 @@ function controller() {
     points: 0,
   };
 }
-function Scores() {
-  const [tab, choose] = useState("challenge"),
+function Total({ score }: { score: number }) {
+  const [total, setTotal] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    let frame = 0;
+    function draw(now: number) {
+      const t = Math.min(1, Math.max(0, (now - start) / 480));
+      setTotal(Math.round(score * (1 - (1 - t) ** 3)));
+      if (t < 1) frame = requestAnimationFrame(draw);
+    }
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [score]);
+  return <div className="cf-total">{total}</div>;
+}
+function Scores({ initial }: { initial: Mode }) {
+  const [tab, choose] = useState<string>(
+      initial === "daily" ? "daily" : "endless",
+    ),
     [rows, show] = useState<Row[]>([]),
     [status, note] = useState("");
   useEffect(() => {
@@ -89,7 +125,7 @@ function Scores() {
     <>
       <h2>Leaderboard</h2>
       <div className="cf-tabs">
-        {["challenge", "endless", "arcade"].map((t) => (
+        {["endless", "daily", "arcade"].map((t) => (
           <button key={t} aria-pressed={t === tab} onClick={() => choose(t)}>
             {t}
           </button>
@@ -118,12 +154,20 @@ export default function Cloudfall({ back }: { back: () => void }) {
   );
   const [muted, mute] = useState(localStorage.cfMute === "true"),
     [vol, volume] = useState(Number(localStorage.cfVolume ?? 0.54)),
-    [music, playMusic] = useState(false);
+    [music, playMusic] = useState(localStorage.cfMusic === "true"),
+    [fx, setFx] = useState(Number(localStorage.cfFx ?? 0.75)),
+    [bg, setBg] = useState(Number(localStorage.cfBg ?? 0.25)),
+    [enabled, enable] = useState(false);
+  const pilot = name.trim() || "Guest";
+  const [lockerVersion, changed] = useState(0);
+  const inventory = useMemo(() => progress(pilot), [pilot, lockerVersion]);
+  c.skin = inventory.skin;
+  c.theme = inventory.theme;
   const [leaders, load] = useState<Row[]>([]);
   const [rank, place] = useState(""),
     [badges, unlock] = useState<string[]>([]);
   const [failure, fail] = useState(false);
-  const [count, countdown] = useState(3);
+
   const pointer = useRef<{ id: number; x: number } | null>(null);
   function go(next: Page) {
     surfaceTop();
@@ -141,30 +185,30 @@ export default function Cloudfall({ back }: { back: () => void }) {
     c.sound.unlock();
     const guest = name.trim() || "Guest";
     c.name = guest;
+    c.personalBest = best(guest, mode);
     if (name.trim()) {
       set({ name: guest });
       localStorage.name = guest;
     }
-    c.id++;
+    c.net?.close();
     c.retire = false;
-    c.inputs = [];
-    c.lastCue = "";
-    c.points = 0;
+    c.record = false;
+    c.messageAt = 0;
     c.auto = false;
     c.run = createRun(
       mode,
-      mode === "endless" ? Math.floor(Math.random() * 2147483647) : SEED,
+      mode === "daily" ? dailySeed() : Math.floor(Math.random() * 2147483647),
     );
-    c.origin = performance.now() + 3000;
-    c.clock = 4;
-    place("");
+    c.net = mode === "practice" ? null : upload(c.run, guest, place);
+    c.sound.play("restart");
+    c.origin = performance.now();
+    place("Submitting…");
     load([]);
     unlock([]);
-    countdown(3);
-    go("count");
+    go("run");
   }
   useEffect(() => {
-    if (page !== "count" || c.run.mode === "practice") return;
+    if (page !== "run" || c.run.mode === "practice") return;
     const cancel = new AbortController();
     fetch("/cloudfall/board?mode=" + c.run.mode, { signal: cancel.signal })
       .then((r) => r.json())
@@ -173,7 +217,6 @@ export default function Cloudfall({ back }: { back: () => void }) {
     return () => cancel.abort();
   }, [page, c]);
   function pause() {
-    if (c.run.mode !== "practice") return;
     if (c.page === "run") {
       c.pauseAt = performance.now();
       go("paused");
@@ -184,14 +227,19 @@ export default function Cloudfall({ back }: { back: () => void }) {
   }
   useEffect(() => {
     c.volume = muted ? 0 : vol;
+    c.sound.volume(c.volume * fx);
+    localStorage.cfMusic = String(music);
+    localStorage.cfFx = String(fx);
+    localStorage.cfBg = String(bg);
+    if (page === "paused") c.sound.sleep();
     localStorage.cfMute = String(muted);
     localStorage.cfVolume = String(vol);
     const a = audio.current!;
-    a.volume = c.volume * 0.35;
-    if (music && !muted && page !== "paused")
-      a.play().catch(() => playMusic(false));
+    a.volume = c.volume * bg;
+    if (enabled && music && !muted && page !== "paused" && !document.hidden)
+      a.play().catch(() => {});
     else a.pause();
-  }, [music, muted, vol, page, c]);
+  }, [enabled, music, muted, vol, page, c, fx, bg]);
   useEffect(() => {
     const surface = canvas.current!;
     const soundtrack = audio.current!;
@@ -213,48 +261,13 @@ export default function Cloudfall({ back }: { back: () => void }) {
       const key = profile(c.name, s.mode),
         record = s.score > best(c.name, s.mode);
       if (record) localStorage.setItem(key, String(s.score));
-      const achievements = [
-        s.highest >= 3 && "Cloud Burst",
-        s.highest >= 5 && "Chain five",
-        s.rings >= 3 && "Fully charged",
-        s.end === "win" && "Core runner",
-      ].filter((v): v is string => !!v);
-      const badgeKey = "cfBadges:" + c.name,
-        prior: string[] = JSON.parse(localStorage.getItem(badgeKey) || "[]");
-      unlock([
-        ...(record ? ["Personal best"] : []),
-        ...achievements.filter((a) => !prior.includes(a)),
-      ]);
-      localStorage.setItem(
-        badgeKey,
-        JSON.stringify([...new Set([...prior, ...achievements])]),
-      );
+      c.record = record;
+      if (record) c.sound.play("record");
       if (s.mode === "practice") return;
-      const id = c.id;
-      const params = new URLSearchParams({
-        mode: s.mode,
-        name: c.name,
-        seed: String(s.seed),
-        id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
-      });
-      place("Submitting…");
-      fetch("/cloudfall/run?" + params, {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: new Int8Array(c.inputs),
-        signal: abort.signal,
-      })
-        .then(async (r) => {
-          if (!r.ok) throw Error();
-          return r.json();
-        })
-        .then((data) => {
-          if (c.id === id) place("Rank #" + data.rank);
-        })
-        .catch(() => {
-          if (!abort.signal.aborted && c.id === id)
-            place("Local only · rank unavailable");
-        });
+      const data = progress(c.name);
+      unlock(reward(data, s, record));
+      save(c.name, data);
+      changed((v) => v + 1);
     }
     function draw(now: number) {
       frame = requestAnimationFrame(draw);
@@ -265,7 +278,9 @@ export default function Cloudfall({ back }: { back: () => void }) {
         menu();
         c.idle = now - 18001;
       }
-      const intro = ["menu", "board", "help"].includes(c.page);
+      const intro = ["menu", "board", "help", "locker", "settings"].includes(
+        c.page,
+      );
       if (c.page === "menu" && now - c.idle > 18000 && !c.auto) {
         c.auto = true;
         c.run = createRun("practice");
@@ -274,46 +289,27 @@ export default function Cloudfall({ back }: { back: () => void }) {
       if (intro && c.auto) {
         const s = c.run;
         for (let i = 0; i < Math.round(dt * HZ); i++) {
-          const p = s.decks[0];
-          step(s, p ? Math.round(-wrap(rotation(s, p)) * 360) : 0);
+          step(s, pilot(s));
         }
         if (s.end) c.run = createRun("practice");
       } else if (intro) {
         c.run.angle += dt * 0.32;
         c.run.depth = -0.08 - 1.35 * Math.abs(Math.sin(now * 0.0024));
       }
-      if (c.page === "count") {
-        const n = Math.max(0, Math.ceil((c.origin - now) / 1000));
-        if (n !== c.clock) {
-          countdown(n);
-          c.clock = n;
-          c.sound.play("tick", c.volume);
-        }
-        if (!n) go("run");
-      }
       const s = c.run;
       if (c.page === "run") {
         let awarded = 0;
         s.cue = (event, amount) => {
-          view.effect(event);
-          c.sound.play(event, c.volume);
+          view.effect(event, s);
+          c.sound.play(event, s.combo);
           awarded += amount;
-          if (
-            amount ||
-            ["block", "unstable", "shield", "burst"].includes(event)
-          ) {
+          if (amount) {
             c.lastCue =
               event === "pass"
                 ? ""
-                : event === "break"
-                  ? "Smash"
-                  : event === "block"
-                    ? "Blocked"
-                    : event === "unstable"
-                      ? "Unstable!"
-                      : event === "burst"
-                        ? "Cloud Burst"
-                        : event;
+                : event === "combo"
+                  ? s.combo + " drops"
+                  : event;
             c.points = awarded;
             c.messageAt = now;
           }
@@ -329,10 +325,13 @@ export default function Cloudfall({ back }: { back: () => void }) {
               ? -128
               : Math.max(
                   -127,
-                  Math.min(127, drag + 63 * (Number(right) - Number(left))),
+                  Math.min(
+                    127,
+                    drag + keySpeed(s) * (Number(right) - Number(left)),
+                  ),
                 );
-          if (s.mode !== "practice") c.inputs.push(turn);
           step(s, turn);
+          c.net?.push(turn);
         }
         if (s.end) finish(s, now);
         if (now - rendered > 50 || awarded) {
@@ -340,13 +339,9 @@ export default function Cloudfall({ back }: { back: () => void }) {
           rendered = now;
         }
       }
-      if (
-        c.page === "ending" &&
-        now - c.finishAt > (s.end === "win" ? 1650 : 650)
-      )
-        go("results");
+      if (c.page === "ending" && now - c.finishAt > 320) go("results");
       if (c.page !== "paused" && c.page !== "results")
-        view.draw(c.run, dt, intro);
+        view.draw(c.run, dt, intro, skins[c.skin][1], c.theme);
     }
     function activity() {
       c.idle = performance.now();
@@ -359,6 +354,7 @@ export default function Cloudfall({ back }: { back: () => void }) {
     function keyboard(e: KeyboardEvent) {
       activity();
       if (e.code === "Escape" && !e.repeat) {
+        c.sound.unlock();
         pause();
         return;
       }
@@ -379,6 +375,23 @@ export default function Cloudfall({ back }: { back: () => void }) {
     window.addEventListener("keydown", keyboard, opts);
     window.addEventListener("keyup", (e) => c.keys.delete(e.code), opts);
     window.addEventListener("blur", clear, opts);
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) {
+          clear();
+          if (c.page === "run") pause();
+          soundtrack.pause();
+          c.sound.sleep();
+        } else if (
+          c.page !== "paused" &&
+          localStorage.cfMusic === "true" &&
+          c.volume
+        )
+          void soundtrack.play().catch(() => {});
+      },
+      opts,
+    );
     window.addEventListener("pointerdown", activity, opts);
     frame = requestAnimationFrame(draw);
     return () => {
@@ -388,39 +401,46 @@ export default function Cloudfall({ back }: { back: () => void }) {
       soundtrack.pause();
       soundtrack.removeAttribute("src");
       soundtrack.load();
+      c.net?.close();
       c.sound.dispose();
     };
   }, [c]);
   const s = c.run,
     practice = s.mode === "practice",
-    active = page === "run" || page === "count" || page === "ending";
-  const seconds = s.tick / HZ;
-  const finishLabel =
-    s.end === "retired"
-      ? "Run banked"
-      : s.end === "win"
-        ? "Core reached"
-        : s.end === "timeout"
-          ? "Time’s up"
-          : "Signal lost";
+    active = page === "run" || page === "ending";
+  const finishLabel = s.end === "retired" ? "Run banked" : "Game over";
   function menu() {
+    c.net?.close();
+    c.net = null;
     c.auto = false;
     c.run = createRun("practice");
     go("menu");
   }
   return (
-    <div className="cf" data-page={page}>
+    <div
+      className="cf"
+      data-page={page}
+      onClickCapture={(e) => {
+        if ((e.target as Element).closest("button")) {
+          enable(true);
+          c.sound.unlock();
+          if (c.page !== "run" && c.page !== "paused") c.sound.play("button");
+        }
+      }}
+    >
+      <div className="cf-cloud" aria-hidden="true" />
       <canvas
         ref={canvas}
         aria-label="Cloudfall tower"
         onPointerDown={(e) => {
-          if (c.page !== "run") return;
+          if (c.page !== "run" || c.run.end) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           pointer.current = { id: e.pointerId, x: e.clientX };
         }}
         onPointerMove={(e) => {
           const p = pointer.current;
-          if (!p || p.id !== e.pointerId) return;
+          if (!p || p.id !== e.pointerId || c.page !== "run" || c.run.end)
+            return;
           c.drag +=
             ((e.clientX - p.x) * 2000 * Math.PI) /
             Math.min(420, innerWidth * 0.83);
@@ -436,25 +456,10 @@ export default function Cloudfall({ back }: { back: () => void }) {
         >
           {muted ? <VolumeX /> : <Volume2 />}
         </button>
-        {!active && (
-          <>
-            <input
-              aria-label="Volume"
-              type="range"
-              min="0"
-              max="1"
-              step=".01"
-              value={vol}
-              onChange={(e) => volume(Number(e.target.value))}
-            />
-            <button
-              aria-pressed={music}
-              aria-label="Music"
-              onClick={() => playMusic(!music)}
-            >
-              <Music />
-            </button>
-          </>
+        {!active && page !== "paused" && (
+          <button aria-label="Audio settings" onClick={() => go("settings")}>
+            <Music />
+          </button>
         )}
         <button
           aria-label="Fullscreen"
@@ -466,17 +471,17 @@ export default function Cloudfall({ back }: { back: () => void }) {
         >
           <Maximize />
         </button>
-        {page === "run" && s.mode === "endless" && (
+        {page === "run" && (
           <button
-            aria-label="Finish endless run"
-            title="Finish endless run"
+            aria-label="Finish run"
+            title="Finish run"
             onClick={() => (c.retire = true)}
           >
             <Flag />
           </button>
         )}
-        {page === "run" && practice && (
-          <button aria-label="Pause practice" onClick={pause}>
+        {page === "run" && (
+          <button aria-label="Pause" onClick={pause}>
             <Pause />
           </button>
         )}
@@ -490,8 +495,10 @@ export default function Cloudfall({ back }: { back: () => void }) {
         <div className="cf-intro">
           <div className="cf-kicker">Cloud9 × JetBrains · Fan arcade</div>
           <h1>Cloudfall</h1>
-          <div className="cf-tag">60 seconds to core</div>
-          <p>Drag or press A / D to turn. Drop through gaps. Avoid red.</p>
+          <div className="cf-tag">Endless descent</div>
+          <p>
+            Drag or press A / D to turn. Drop through gaps. Avoid striped red.
+          </p>
           <input
             type="text"
             aria-label="Nickname"
@@ -500,17 +507,20 @@ export default function Cloudfall({ back }: { back: () => void }) {
             value={name}
             onChange={(e) => rename(e.target.value)}
           />
-          <button className="primary" onClick={() => begin("challenge")}>
-            Play challenge <ChevronRight />
+          <button className="primary" onClick={() => begin("endless")}>
+            Play endless <ChevronRight />
           </button>
           <div className="cf-pair">
-            <button onClick={() => begin("endless")}>Endless mode</button>
+            <button onClick={() => begin("daily")}>Daily descent</button>
             <button onClick={() => begin("practice")}>Practice</button>
           </div>
           <div className="cf-pair">
             <button onClick={() => go("board")}>Leaderboard</button>
             <button onClick={() => go("help")}>How to play</button>
           </div>
+          <button onClick={() => go("locker")}>
+            Locker · {inventory.coins} coins
+          </button>
           <button className="cf-link" onClick={back}>
             <ArrowLeft />
             Back to arcade
@@ -521,54 +531,30 @@ export default function Cloudfall({ back }: { back: () => void }) {
         <>
           <div className="cf-hud">
             <div>
-              Score<strong>{s.score}</strong>
+              Score
+              <strong key={s.score} className="cf-points">
+                {s.score}
+              </strong>
               {leaders.length > 0 &&
                 s.score > leaders[leaders.length - 1].score &&
                 "Live #" +
                   (1 + leaders.filter((r) => r.score >= s.score).length)}
             </div>
             <div>
-              {s.mode === "challenge" ? "Remaining" : labels[s.mode]}
-              <strong>
-                {s.mode === "challenge"
-                  ? Math.ceil(60 - seconds)
-                  : Math.floor(seconds)}
-                s
-              </strong>
+              Cleared<strong>{s.cleared}</strong>
             </div>
             <div>
-              Best<strong>{Math.max(s.score, best(c.name, s.mode))}</strong>
+              Best<strong>{Math.max(s.score, c.personalBest)}</strong>
             </div>
-          </div>
-          <div className="cf-rail">
-            <div
-              style={{
-                height:
-                  ((s.mode === "endless" ? s.cleared % CORE : s.cleared) *
-                    100) /
-                    CORE +
-                  "%",
-              }}
-            />
           </div>
           <div className="cf-status">
             <div>
-              {s.cleared}
-              {s.mode !== "endless" && " / " + CORE} cleared · {s.rings} rings
+              {themes[c.theme < 0 ? Math.floor(s.cleared / 10) % 5 : c.theme]}
             </div>
-            <div>
-              {s.combo}× combo {s.shield && <Shield size={18} />}
-            </div>
-            <div className="cf-energy">
-              {s.burst ? "Burst · " + s.burst + " smashes" : "Cloud burst"}
-              <meter min={0} max={3} value={s.burst ? 3 : s.charge} />
+            <div key={s.score} className="cf-points">
+              {s.coins} coins · {multiplier(s.combo)}× combo{" "}
             </div>
           </div>
-          {page === "count" && (
-            <div className="cf-center">
-              <strong key={count}>{count}</strong>Drag ↔ or use A / D
-            </div>
-          )}
           {page === "run" &&
             c.messageAt > c.origin &&
             performance.now() - c.messageAt < 650 && (
@@ -582,47 +568,128 @@ export default function Cloudfall({ back }: { back: () => void }) {
         <div className="cf-panel">
           {page === "paused" ? (
             <>
-              <h2>Practice paused</h2>
+              <h2>Paused</h2>
               <button className="primary" onClick={pause}>
                 Resume
               </button>
-              <button onClick={() => begin("practice")}>
+              <button onClick={() => begin(s.mode)}>
                 <RotateCcw />
                 Restart
+              </button>
+              <button
+                onClick={() => {
+                  c.retire = true;
+                  pause();
+                }}
+              >
+                Finish run
               </button>
             </>
           ) : page === "help" ? (
             <>
               <h2>How to play</h2>
               <p>
-                Drag sideways or hold A / D or ← / →. Turn gaps under the orb.
-                Silver bounces, red ends your run. Purple decks flash before
-                collapsing.
+                Drag or hold A / D or ← / → to rotate. Every ring is broken into
+                islands with several openings. Any contact with striped red ends
+                your run, even its edge and even during a combo.
               </p>
               <p>
-                Clear 48 decks in 60 seconds. Each is worth 10. Chain 3 drops
-                for +50 and two automatic smashes worth +30 each. Chain 5 for
-                +100.
+                Chain drops to multiply 10 points up to 8×. Three drops add 50
+                points and five add 100.
               </p>
               <p>
-                Gold rings give +25. Three charge a smash. A violet shield
-                blocks one hit. The core gives +500 and 10 per full second left.
+                Gold tiles pay three coins once. Rings pay one. Press Esc to
+                pause.
               </p>
               <p>
-                Challenge and Endless are ranked. Use the flag to finish
-                Endless. Practice is untimed and unranked. Press Esc to pause
-                practice.
+                Daily descent shares one course per UTC day. Practice is
+                unranked.
               </p>
             </>
+          ) : page === "settings" ? (
+            <>
+              <h2>Audio</h2>
+              <button aria-pressed={music} onClick={() => playMusic(!music)}>
+                Music {music ? "on" : "off"}
+              </button>
+              {(
+                [
+                  ["Master", vol, volume],
+                  ["Sound effects", fx, setFx],
+                  ["Music volume", bg, setBg],
+                ] as const
+              ).map(([title, val, change]) => (
+                <label className="cf-slider" key={title}>
+                  {title}
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step=".01"
+                    value={val}
+                    onChange={(e) => change(Number(e.target.value))}
+                  />
+                  {Math.round(val * 100)}%
+                </label>
+              ))}
+            </>
+          ) : page === "locker" ? (
+            <>
+              <h2>Locker</h2>
+              <div>
+                {inventory.coins} coins · Best chain {inventory.combo} ·{" "}
+                {inventory.depth} decks
+              </div>
+              <div className="cf-pair">
+                {skins.map(([title, color], i) => (
+                  <button
+                    key={title}
+                    aria-pressed={inventory.skin === i}
+                    style={{ color }}
+                    disabled={inventory.coins < i * 20}
+                    onClick={() => {
+                      save(pilot, { ...inventory, skin: i });
+                      changed((v) => v + 1);
+                    }}
+                  >
+                    {title}
+                    {inventory.coins < i * 20 ? " " + 20 * i : ""}
+                  </button>
+                ))}
+              </div>
+              <div className="cf-themes">
+                {["Auto", ...themes].map((title, i) => (
+                  <button
+                    key={title}
+                    aria-pressed={inventory.theme === i - 1}
+                    disabled={i > 0 && inventory.depth < levels[i - 1]}
+                    onClick={() => {
+                      save(pilot, { ...inventory, theme: i - 1 });
+                      changed((v) => v + 1);
+                    }}
+                  >
+                    {title}
+                    {i && inventory.depth < levels[i - 1]
+                      ? " · " + levels[i - 1] + " decks"
+                      : ""}
+                  </button>
+                ))}
+              </div>
+              <div>
+                {inventory.awards.join(" · ") ||
+                  "Earn coins to unlock orbs. Clear decks to unlock themes."}
+              </div>
+            </>
           ) : page === "board" ? (
-            <Scores />
+            <Scores initial={s.mode} />
           ) : (
             <>
               <div className="cf-kicker">
                 {labels[s.mode]} · {c.name}
               </div>
               <h2>{finishLabel}</h2>
-              <div className="cf-total">{s.score}</div>
+              {c.record && <div className="cf-record">New personal best</div>}
+              <Total score={s.score} />
               <div>
                 {practice
                   ? "Practice · unranked"
@@ -635,15 +702,19 @@ export default function Cloudfall({ back }: { back: () => void }) {
                 <span>Best {best(c.name, s.mode)}</span>
                 <span>{s.cleared} cleared</span>
                 <span>{s.highest}× combo</span>
-                <span>{s.rings} rings</span>
-                <span>{seconds.toFixed(2)}s</span>
+                <span>{s.coins} coins</span>
               </div>
               {badges.length > 0 && (
                 <div className="cf-kicker">New · {badges.join(" · ")}</div>
               )}
-              <button className="primary" onClick={() => begin(s.mode)}>
+              <button
+                className="primary"
+                autoFocus
+                onClick={() => begin(s.mode)}
+              >
                 Play again
               </button>
+              <button onClick={() => go("board")}>Leaderboard</button>
             </>
           )}
           <button onClick={menu}>Main menu</button>

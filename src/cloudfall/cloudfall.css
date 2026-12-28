@@ -36,7 +36,7 @@
 .cf[data-page="menu"]:before {
   background: linear-gradient(90deg, #03152af7, #061a33d9 32%, transparent 70%);
 }
-.cf:is([data-page="run"], [data-page="count"]) {
+.cf[data-page="run"] {
   touch-action: none;
   overflow: hidden;
   user-select: none;
@@ -103,7 +103,7 @@
   width: 72px;
   accent-color: cyan;
 }
-.cf:is([data-page="run"], [data-page="count"], [data-page="ending"]) .cf-tools {
+.cf:is([data-page="run"], [data-page="ending"]) .cf-tools {
   top: auto;
   bottom: 20px;
 }
@@ -193,12 +193,19 @@
 .cf-hud,
 .cf-status,
 .cf-center,
-.cf-pop,
-.cf-rail {
+.cf-pop {
   position: fixed;
   pointer-events: none;
   text-transform: uppercase;
   text-shadow: 0 2px 6px #00142a;
+}
+.cf-center,
+.cf-pop {
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  font: 800 36px var(--title);
+  white-space: nowrap;
 }
 .cf-hud {
   top: 18px;
@@ -220,18 +227,7 @@
   display: block;
   font: 800 36px/1 var(--title);
 }
-.cf-rail {
-  top: 23%;
-  height: 49%;
-  width: 5px;
-  right: 4%;
-  background: #00122e99;
-  border-radius: 6px;
-}
-.cf-rail div {
-  background: #54ffff;
-  box-shadow: 0 0 12px #00dcff;
-}
+
 .cf-status {
   bottom: 22px;
   left: 4%;
@@ -239,46 +235,14 @@
   display: grid;
   gap: 5px;
 }
-.cf-energy {
-  color: #62fcff;
-}
-.cf-energy meter {
-  display: block;
-  width: 140px;
-  height: 12px;
-}
-.cf-energy meter::-webkit-meter-optimum-value {
-  background: #55edff;
-}
-.cf-center,
-.cf-pop {
-  top: 40%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  text-align: center;
-  font: 800 clamp(22px, 4vw, 44px) var(--title);
-  white-space: nowrap;
-}
-.cf-center strong {
-  display: block;
-  font: 800 100px var(--title);
-  animation: cf-count 1s ease-out;
-}
+
 .cf-pop {
   top: 27%;
   color: #fff19e;
   font-size: 27px;
   animation: cf-lift 0.65s ease-out both;
 }
-@keyframes cf-count {
-  from {
-    scale: 1.35;
-    opacity: 0;
-  }
-  25% {
-    opacity: 1;
-  }
-}
+
 @keyframes cf-lift {
   to {
     translate: 0 -36px;
@@ -335,5 +299,124 @@
   .cf[data-page="run"] .cf-tools {
     flex-direction: column;
     bottom: 12px;
+  }
+}
+.cf-cloud {
+  position: fixed;
+  pointer-events: none;
+  z-index: -1;
+  right: 4vw;
+  top: 18%;
+  width: 1em;
+  height: 0.7em;
+  font-size: clamp(82px, 19vw, 330px);
+  background: url("/arcade-brands.png") -1em -0.13em / 6.52em 1.41em no-repeat;
+  mix-blend-mode: screen;
+  filter: grayscale(1) contrast(1.7);
+  opacity: 0.14;
+}
+.cf[data-page="menu"] .cf-cloud {
+  left: 3vw;
+  top: 2%;
+  font-size: clamp(66px, 10vw, 164px);
+}
+.cf .cf-slider {
+  display: grid;
+  grid-template-columns: 1fr 1fr 48px;
+  gap: 10px;
+  align-items: center;
+  color: white;
+  font-size: 14px;
+}
+.cf .cf-slider input {
+  width: 100%;
+  accent-color: #67edff;
+}
+.cf-themes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.cf button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.cf-record {
+  color: #ffdb78;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  animation: fall-reward 0.38s ease-out;
+}
+.cf-record {
+  font-size: 17px;
+}
+.cf-hud strong,
+.cf-total {
+  font-variant-numeric: tabular-nums;
+}
+.cf-points {
+  animation: fall-reward 0.25s ease-out;
+}
+@keyframes fall-reward {
+  from {
+    opacity: 0.6;
+    transform: translateY(3px);
+  }
+}
+.cf-panel {
+  animation: fall-reward 0.3s ease-out;
+}
+.cf-hud,
+.cf-status {
+  filter: drop-shadow(0 1px 5px #071330);
+}
+.cf .cf-intro {
+  gap: 8px;
+}
+.cf .cf-intro h1 {
+  font-size: clamp(54px, 6vw, 82px);
+}
+.cf .cf-intro input {
+  min-width: 0;
+}
+.cf[data-page="run"] .cf-tools {
+  bottom: 14px;
+  right: 10px;
+}
+@media (max-width: 760px) {
+  .cf .cf-cloud {
+    right: 4%;
+    top: 14%;
+  }
+  .cf .cf-intro h1 {
+    font-size: 46px;
+  }
+  .cf .cf-tools {
+    gap: 4px;
+  }
+  .cf[data-page="run"] .cf-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .cf .cf-status {
+    bottom: 26px;
+  }
+  .cf .cf-panel {
+    font-size: 14px;
+  }
+  .cf .cf-slider {
+    font-size: 12px;
+  }
+  .cf .cf-pair button {
+    padding: 6px;
+    font-size: 14px;
+  }
+  .cf .cf-intro {
+    gap: 6px;
+  }
+}
+@media (max-height: 680px) {
+  .cf[data-page="menu"] .cf-cloud {
+    display: none;
   }
 }

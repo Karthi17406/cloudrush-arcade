@@ -4,8 +4,10 @@ import { WireField } from "./WireField";
 import { useEffect, useRef, useState } from "react";
 import { Award, Crosshair, Pause, Play, Volume2, VolumeX } from "lucide-react";
 
-const CloudPulse = lazy(() => import("./pulse/CloudPulse"));
-const Cloudfall = lazy(() => import("./cloudfall/Cloudfall"));
+const loadPulse = () => import("./pulse/CloudPulse"),
+  loadFall = () => import("./cloudfall/Cloudfall");
+const CloudPulse = lazy(loadPulse);
+const Cloudfall = lazy(loadFall);
 function MenuMusic() {
   const track = useRef<HTMLAudioElement>(null);
   const [audible, setAudible] = useState(false);
@@ -113,6 +115,10 @@ function Signal({ unlock }: { unlock: () => void }) {
 }
 
 export function Arcade({ launch }: { launch: () => void }) {
+  // Fetch every game up front so each still opens if the server later stops.
+  useEffect(() => {
+    void Promise.allSettled([loadPulse(), loadFall()]);
+  }, []);
   const [pulse, openPulse] = useState(location.hash === "#cloudpulse");
   const [fall, openFall] = useState(location.hash === "#cloudfall");
   useEffect(() => {

@@ -1,5 +1,4 @@
-import type { Cue } from "./engine";
-const sounds: Record<Cue, number[]> = {
+const sounds = {
   bounce: [260, 90, 0.095],
   break: [145, 28, 0.28],
   ring: [840, 2120, 0.22],
@@ -21,7 +20,7 @@ export function effects() {
       ctx ??= new AudioContext();
       if (ctx.state === "suspended") void ctx.resume();
     },
-    play(c: Cue, volume: number) {
+    play(c: keyof typeof sounds, volume: number) {
       if (!ctx || !volume) return;
       const [start, end, len] = sounds[c],
         o = ctx.createOscillator(),

@@ -236,15 +236,13 @@ export function GamePicker({
           </div>
           <div className="game-info">
             <h3>Cloudfall</h3>
-            <div className="game-subtitle">60 Seconds to Core</div>
-            <p>Spin the tower. Chain drops. Break through to the core.</p>
+            <div className="game-subtitle">Endless Descent</div>
+            <p>Rotate the tower. Chain drops. Avoid striped red.</p>
             <div className="game-tags">
               <span>
                 <User /> Solo
               </span>
-              <span>
-                <Clock3 /> 60 Seconds
-              </span>
+              <span>∞ Endless</span>
               <span>
                 <Award /> Ranked
               </span>

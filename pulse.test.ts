@@ -3,9 +3,13 @@ import {
   advance,
   bounds,
   clock,
+  distance,
   guide,
   LENGTH,
   milestones,
+  MINE,
+  mineY,
+  RADIUS,
   newWave,
   RATE,
   section,
@@ -35,7 +39,7 @@ test("endless guide survives past all milestones including twenty minutes withou
   expect(sections).toBeGreaterThan(1000);
   expect(s.cleared).toBe(sections);
   expect(s.dimension).toBeGreaterThan(90);
-  expect(speed(s)).toBeLessThanOrEqual(362);
+  expect(speed(s)).toBeLessThanOrEqual(430);
 });
 test("thousands of joined sections retain a reachable centerline at every difficulty", () => {
   const edge = { top: 0, bottom: 0 },
@@ -49,14 +53,30 @@ test("thousands of joined sections retain a reachable centerline at every diffic
       Math.max(Math.abs(p.mid - p.left), Math.abs(p.right - p.mid)) > 98.001
     )
       throw Error("Invalid connection " + n);
+    for (let i = 1; i < p.knots.length; i++) {
+      const [a, b] = [p.knots[i - 1], p.knots[i]];
+      if (Math.abs(b[1] - a[1]) / (b[0] - a[0]) > 0.75)
+        throw Error("Too steep " + n);
+    }
     for (let u = 0; u <= 360; u += 6) {
       const y = guide(p, u);
       bounds(p, u, n + u / 60, edge);
       min = Math.min(min, y - edge.top, edge.bottom - y);
+      for (const { shape } of p.spikes)
+        min = Math.min(
+          min,
+          distance(u, y, shape[0], shape[1]),
+          distance(u, y, shape[1], shape[2]),
+        );
+      for (const m of p.mines)
+        min = Math.min(
+          min,
+          Math.hypot(u - m.u, y - mineY(p, m, n + u / 60)) - MINE,
+        );
     }
   }
-  expect(min).toBeGreaterThan(40);
-  expect(types.size).toBe(6);
+  expect(min).toBeGreaterThan(RADIUS + 22);
+  expect(types.size).toBe(7);
   expect(section(0).radius).toBeGreaterThan(section(20).radius);
 });
 test("hold, release, inverted input and unprotected crash", () => {
@@ -116,4 +136,39 @@ test("precision multiplier caps, near misses, clear, time and dimension bonuses"
   expect(s.score).toBe(1000 + 15 + 20 + 10 + 100);
   expect(s.dimension).toBe(2);
   expect(s.near).toBe(1);
+});
+test("hazards pile up while the open route narrows", () => {
+  const mean = (from: number, to: number) => {
+    let total = 0;
+    for (let n = from; n < to; n++)
+      total += section(n).spikes.length + section(n).mines.length;
+    return total / (to - from);
+  };
+  expect(mean(0, 2)).toBe(0);
+  expect(mean(2, 12)).toBeGreaterThan(2);
+  expect(mean(12, 40)).toBeGreaterThan(mean(2, 12));
+  expect(mean(40, 200)).toBeGreaterThan(mean(12, 40));
+  for (let n = 1; n < 300; n++) {
+    expect(section(n).clear).toBeLessThan(section(n - 1).clear);
+    if (n > 2 && n % 2) {
+      expect(section(n).kind).toBe("zigzag");
+      expect(section(n).spikes.length).toBeGreaterThan(0);
+    }
+  }
+});
+test("every spike tip and mine crashes an unprotected ship", () => {
+  for (let n = 3; n < 60; n++) {
+    const p = section(n);
+    const crash = (x: number, y: number) => {
+      const s = newWave();
+      s.part = p;
+      s.x = n * LENGTH + x - 2;
+      s.y = y;
+      advance(s, false);
+      return s.dead;
+    };
+    for (const { shape } of p.spikes)
+      expect(crash(shape[1][0], shape[1][1])).toBe(true);
+    for (const m of p.mines) expect(crash(m.u, mineY(p, m, 0))).toBe(true);
+  }
 });

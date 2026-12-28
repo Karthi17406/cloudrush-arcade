@@ -1,7 +1,11 @@
+import { makeWedge } from "./wedge";
 import * as T from "three";
 import {
-  CORE,
-  wrap,
+  UNIT,
+  surface,
+  BALL_RADIUS,
+  TRACK_RADIUS,
+  segmentAt,
   STEP,
   TAU,
   rotation,
@@ -19,6 +23,8 @@ export function makeScene(canvas: HTMLCanvasElement) {
   });
   const maxRatio = Math.min(devicePixelRatio, 1.6);
   renderer.setPixelRatio(maxRatio);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
   let frames = 0,
     elapsed = 0;
   const scene = new T.Scene(),
@@ -39,9 +45,23 @@ export function makeScene(canvas: HTMLCanvasElement) {
     white = basic(0xf2ffff),
     navy = steel(0x102c53),
     ice = steel(0xddecff),
-    red = basic(0xff3428),
-    gold = basic(0xffcf46),
-    purple = basic(0xeb79ff);
+    red = keep(
+      new T.MeshStandardMaterial({
+        color: 0xff2038,
+        emissive: 0xe80c28,
+        emissiveIntensity: 0.55,
+        roughness: 0.38,
+      }),
+    ),
+    gold = keep(
+      new T.MeshStandardMaterial({
+        color: 0xffc02e,
+        emissive: 0xc77a00,
+        emissiveIntensity: 0.4,
+        roughness: 0.3,
+        metalness: 0.3,
+      }),
+    );
   const box = keep(new T.BoxGeometry()),
     sphere = keep(new T.SphereGeometry(1, 32, 24));
   function mesh(
@@ -97,7 +117,20 @@ export function makeScene(canvas: HTMLCanvasElement) {
   scene.add(new T.HemisphereLight(0xe6faff, 0x316ce0, 1.75));
   const sun = new T.DirectionalLight(0xfff6f2, 2.1);
   sun.position.set(-6, 12, 7);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.bias = -0.0008;
+  sun.shadow.normalBias = 0.025;
+  Object.assign(sun.shadow.camera, {
+    left: -6,
+    right: 6,
+    top: 7,
+    bottom: -13,
+    near: 1,
+    far: 38,
+  });
   scene.add(sun);
+  keep(sun.shadow);
   const light = new T.PointLight(0x00ccff, 3, 7);
   scene.add(light);
   const shaft = new T.Group();
@@ -160,125 +193,161 @@ export function makeScene(canvas: HTMLCanvasElement) {
     keep(new T.PointsMaterial({ color: 0xb5efff, size: 0.055 })),
   );
   scene.add(dust);
-  // Cache beveled annular sectors by width, shared across recycled decks.
-  const sectors = new Map<string, T.BufferGeometry>();
-  function sector(from: number, to: number, width: number, depth: number) {
-    const key = [from, to, width, depth].join();
-    if (!sectors.has(key)) {
-      const shape = new T.Shape(),
-        a = from - Math.PI / 2,
-        b = to - Math.PI / 2;
-      shape.absarc(0, 0, 3.18, a, b, false);
-      shape.absarc(0, 0, 3.18 - width, b, a, true);
-      shape.closePath();
-      const geo = keep(
-        new T.ExtrudeGeometry(shape, {
-          depth,
-          bevelEnabled: false,
-          curveSegments: 40,
-        }),
-      );
-      geo.rotateX(-Math.PI / 2);
-      sectors.set(key, geo);
+  // One cached wedge for each integral arc length, rotated by its collision start.
+  const sectors = new Map<number, T.BufferGeometry>();
+  function wedge(span: number) {
+    const units = Math.round(span / UNIT);
+    let geo = sectors.get(units);
+    if (!geo) {
+      geo = keep(makeWedge(units));
+      sectors.set(units, geo);
     }
-    return sectors.get(key)!;
+    return geo;
   }
-  const inset = basic(0x34628c);
-  const visible = new Map<Deck, T.Group>();
-  const haloGeo = keep(new T.TorusGeometry(0.46, 0.065, 8, 32));
-  function platform(p: Deck) {
-    const root = new T.Group();
-    scene.add(root);
-    visible.set(p, root);
-    const l = p.width / 2,
-      r = TAU - l,
-      start = 1.95 - p.danger / 2,
-      stop = 1.95 + p.danger / 2;
-    for (const [a, b, bad] of p.danger
-      ? [
-          [l, start, 0],
-          [start, stop, 1],
-          [stop, r, 0],
-        ]
-      : [[l, r, 0]]) {
-      const face = mesh(sector(a, b, 2.26, 0.26), bad ? red : ice, root);
-      face.position.y = -0.26;
-      face.name = bad ? "danger" : "face";
-      const rim = mesh(sector(a, b, 0.18, 0.01), bad ? red : inset, root);
-      rim.position.y = 0.008;
-      mesh(sector(a, b, 0.08, 0.02), bad ? gold : cyan, root);
-      mesh(sector(a, b, 2.26, 0.075), bad ? red : cyan, root).position.y =
-        -0.27;
-      mesh(sector(a, b, 2.26, 0.13), navy, root).position.y = -0.4;
-      if (bad)
-        for (let angle = a + 0.09; angle < b - 0.06; angle += 0.19) {
-          const stripe = mesh(box, gold, root);
-          stripe.position.set(
-            2.69 * Math.sin(angle),
-            0.025,
-            2.69 * Math.cos(angle),
-          );
-          stripe.scale.set(0.08, 0.02, 0.58);
-          stripe.rotation.y = angle + 0.4;
-        }
-    }
-    // Radial panel seams and runway lights outline the drop.
-    const marks = new T.InstancedMesh(box, inset, 24);
-    let n = 0;
-    for (let a = l + 0.18; a < r - 0.08; a += 0.29) {
-      if (p.danger && Math.abs(a - 1.95) < p.danger / 2 + 0.05) continue;
-      dummy.position.set(2.79 * Math.sin(a), 0.016, 2.79 * Math.cos(a));
-      dummy.rotation.y = a;
-      dummy.scale.set(0.038, 0.015, n % 3 === 0 ? 0.55 : 0.19);
-      dummy.updateMatrix();
-      marks.setMatrixAt(n++, dummy.matrix);
-    }
-    marks.count = n;
-    root.add(marks);
-    for (const angle of [l, r]) {
-      const edge = mesh(box, p.unstable ? purple : cyan, root);
-      edge.position.set(2.06 * Math.sin(angle), 0.025, 2.06 * Math.cos(angle));
-      edge.scale.set(0.07, 0.03, 2.22);
-      edge.rotation.y = angle;
-    }
-    if (p.item) {
-      const item = mesh(haloGeo, p.item === "ring" ? gold : purple, root);
-      item.position.set(0, -STEP / 2, 2.33);
-      item.name = "item";
-      item.rotation.x = Math.PI / 2;
-      if (p.item === "shield") {
-        const gem = mesh(shieldGeo, purple, item);
-        gem.scale.setScalar(0.32);
-      }
-    }
-    return root;
+  const palette = [
+    [0xffbaa2, 0x68478e, 0x825aff, 0x366de4, 0x5bd6f5],
+    [0xd8fcff, 0x548cd3, 0xa2edff, 0x518ff0, 0x7374e7],
+    [0x81dafa, 0x40679a, 0xf6ffff, 0x4da7ff, 0x43dbd0],
+    [0x462775, 0x070e2c, 0x9564f1, 0x5c72fc, 0x47cdea],
+    [0x173a6b, 0x031426, 0x2763f4, 0x48bcff, 0x6357ca],
+  ].map((row) => row.map((hex) => new T.Color(hex)));
+  const safe = palette[0].slice(2).map((color) => steel(color.getHex()));
+  // Fine grain keeps the enamel from looking like flat plastic up close.
+  const grain = document.createElement("canvas");
+  grain.width = grain.height = 128;
+  const pen = grain.getContext("2d")!,
+    pixels = pen.createImageData(128, 128);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    pixels.data.fill(150 + Math.random() * 105, i, i + 3);
+    pixels.data[i + 3] = 255;
   }
-  const shieldGeo = keep(new T.OctahedronGeometry());
-  const orbMaterial = keep(
+  pen.putImageData(pixels, 0, 0);
+  const rough = keep(new T.CanvasTexture(grain));
+  rough.wrapS = rough.wrapT = T.RepeatWrapping;
+  for (const m of [...safe, red, gold]) {
+    m.roughnessMap = m.bumpMap = rough;
+    m.bumpScale = 0.35;
+  }
+  const sky = keep(
     new T.ShaderMaterial({
-      vertexShader: `varying vec3 n;void main(){n=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 n;void main(){
- float z=abs(normalize(n).z);
- vec3 c=mix(vec3(.01,.14,.95),vec3(.05,.93,1.),smoothstep(.25,.86,z));
- c+=vec3(.86)*smoothstep(.84,.99,z)+vec3(.2,.85,1.)*(1.-smoothstep(.12,.38,z));
- gl_FragColor=vec4(c,1.);
- }`,
+      uniforms: {
+        topColor: { value: palette[0][0].clone() },
+        lowColor: { value: palette[0][1].clone() },
+      },
+      depthWrite: false,
+      depthTest: false,
+      vertexShader:
+        "varying vec2 v; void main(){ v=uv;gl_Position=vec4(position.xy,1.,1.);}",
+      fragmentShader: `varying vec2 v;uniform vec3 topColor,lowColor;
+   void main(){gl_FragColor=vec4(mix(lowColor,topColor,smoothstep(0.,1.,v.y)),1.);
+   #include <colorspace_fragment>
+   }`,
     }),
   );
-  const ball = mesh(sphere, orbMaterial),
-    halo = glow(ball, 0x00eaff, 6, 0.55);
-  const shield = mesh(
+  const skyPlane = mesh(keep(new T.PlaneGeometry(2, 2)), sky);
+  skyPlane.frustumCulled = false;
+  skyPlane.renderOrder = -100;
+  const tint = basic(0x16dcff);
+  const visible = new Map<Deck, { root: T.Group; age: number }>(),
+    pool: T.Group[] = [];
+  const PIECES = 12,
+    SHATTER = 0.3;
+  const haloGeo = keep(new T.TorusGeometry(0.46, 0.065, 8, 32));
+  const warning = basic(0x520e2a);
+  const proxy = new T.Object3D();
+  const solids = (p: Deck) => p.segments.filter((a) => a.kind !== "gap");
+  function platform(p: Deck) {
+    const root = pool.pop() ?? new T.Group();
+    if (!root.children.length) {
+      for (let i = 0; i < PIECES; i++) {
+        const o = mesh(box, ice, root);
+        o.castShadow = o.receiveShadow = true;
+      }
+      const stripes = keep(new T.InstancedMesh(box, warning, 48));
+      stripes.frustumCulled = false;
+      root.add(stripes);
+      const ring = mesh(haloGeo, gold, root);
+      ring.position.set(0, -STEP / 2, TRACK_RADIUS);
+      ring.rotation.x = Math.PI / 2;
+    }
+    const stripes = root.children[PIECES] as T.InstancedMesh;
+    let count = 0;
+    for (let i = 0; i < PIECES; i++) root.children[i].visible = false;
+    solids(p).forEach((seg, i) => {
+      const o = root.children[i] as T.Mesh;
+      o.visible = true;
+      o.position.set(0, 0, 0);
+      o.scale.setScalar(1);
+      o.geometry = wedge(seg.end - seg.start);
+      o.rotation.y = seg.start;
+      o.material =
+        seg.kind === "danger"
+          ? red
+          : seg.kind === "gold"
+            ? gold
+            : safe[seg.color];
+      if (seg.kind === "danger") {
+        for (let a = seg.start + 0.095; a < seg.end - 0.06; a += 0.135) {
+          proxy.position.set(2.2 * Math.sin(a), 0.007, 2.2 * Math.cos(a));
+          proxy.rotation.y = a + 0.16;
+          proxy.scale.set(0.099, 0.009, 1.04);
+          proxy.updateMatrix();
+          stripes.setMatrixAt(count++, proxy.matrix);
+        }
+      }
+    });
+    stripes.count = count;
+    stripes.instanceMatrix.needsUpdate = true;
+    scene.add(root);
+    visible.set(p, { root, age: 0 });
+  }
+  const paint = new T.Shape();
+  for (let i = 0; i <= 48; i++) {
+    const a = (i * TAU) / 48,
+      r = 0.7 + 0.17 * Math.sin(7 * a) + 0.13 * Math.cos(11 * a);
+    if (i === 0) paint.moveTo(r, 0);
+    else paint.lineTo(r * Math.cos(a), r * Math.sin(a));
+  }
+  const splashShape = keep(new T.ShapeGeometry(paint));
+  splashShape.rotateX(-Math.PI / 2);
+  const stains = Array.from({ length: 6 }, () => {
+    const mat = keep(
+      new T.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+    );
+    const obj = mesh(splashShape, mat);
+    obj.visible = false;
+    return { obj, mat, deck: null as Deck | null, angle: 0, life: 0 };
+  });
+  let stain = 0;
+  function splash(s: Run) {
+    const p = s.decks[0],
+      angle = rotation(s, p),
+      seg = segmentAt(angle, p);
+    if (seg.kind === "danger" || seg.kind === "gap") return;
+    const a = ((-angle % TAU) + TAU) % TAU;
+    const f = stains[stain++ % stains.length];
+    f.deck = p;
+    f.angle = a;
+    f.life = 2.4;
+    f.mat.color.copy(tint.color);
+    f.obj.scale.setScalar(
+      Math.max(0, Math.min(0.39, (a - seg.start) * 2, (seg.end - a) * 2)),
+    );
+  }
+  const ball = mesh(
     sphere,
     keep(
-      new T.MeshBasicMaterial({
-        color: 0xc879ff,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.28,
+      new T.MeshPhysicalMaterial({
+        color: 0x18eaff,
+        roughness: 0.15,
+        metalness: 0.19,
+        clearcoat: 1,
+        clearcoatRoughness: 0.12,
+        emissiveIntensity: 0.22,
       }),
     ),
   );
-  shield.scale.setScalar(0.5);
+  const halo = glow(ball, 0x00eaff, 5, 0.42);
   const shadow = mesh(
     sphere,
     keep(
@@ -290,14 +359,13 @@ export function makeScene(canvas: HTMLCanvasElement) {
     ),
   );
   const trail = Array.from({ length: 9 }, () => mesh(sphere, cyan));
-  const core = new T.Group();
-  scene.add(core);
-  mesh(sphere, white, core).scale.setScalar(1.65);
-  glow(core, 0x00eeff, 15, 1);
-  for (let i = 0; i < 6; i++) {
-    const ring = band(1.9 + i * 0.34, 0.06, i % 2 ? cyan : gold, core);
-    ring.rotation.z = i * 0.32;
-  }
+  const streaks = Array.from({ length: 18 }, (_, i) => {
+    const o = mesh(box, i % 2 ? white : tint);
+    const a = i * 2.4;
+    o.position.set(Math.sin(a) * 3.8, 0, Math.cos(a) * 3.8);
+    o.scale.set(0.012, 0.32 + (i % 5) * 0.12, 0.012);
+    return o;
+  });
   const debris = Array.from({ length: 64 }, () => ({
     obj: mesh(box, cyan),
     v: new T.Vector3(),
@@ -309,41 +377,59 @@ export function makeScene(canvas: HTMLCanvasElement) {
     shake = 0,
     squash = 0,
     phase = 0,
-    ending = 0,
     previous: Run | undefined;
-  function effect(c: Cue) {
-    const large = ["fatal", "win", "break", "burst"].includes(c);
-    if (c === "bounce" || c === "block") squash = 1;
+  function effect(c: Cue, s: Run) {
+    if (c === "bounce") splash(s);
+    const large = c === "fatal" || c === "combo";
+    if (c === "bounce") squash = 1;
     if (large) shake = 0.12;
-    if (c === "pass" || c === "tick") return;
-    for (let i = 0; i < (large ? 24 : 7); i++) {
+    if (c === "pass" && s.combo < 2) return;
+    for (let i = 0; i < (c === "fatal" ? 44 : large ? 24 : 7); i++) {
       const f = debris[cursor++ % debris.length],
         a = i * 2.4;
       f.obj.material =
-        c === "fatal"
-          ? red
-          : c === "ring" || c === "win"
-            ? gold
-            : c === "break"
-              ? ice
-              : cyan;
-      f.obj.position.copy(ball.position);
-      if (c === "break")
-        f.obj.position.set(2 * Math.sin(a), ball.position.y, 2 * Math.cos(a));
+        c === "fatal" ? red : c === "ring" || c === "coin" ? gold : cyan;
+      f.obj.position.set(
+        0,
+        c === "fatal" ? focus - s.depth + BALL_RADIUS : ball.position.y,
+        TRACK_RADIUS,
+      );
       f.v.set(Math.sin(a) * 4, 1 + Math.random() * 5, Math.cos(a) * 4);
       f.life = 0.55 + Math.random() * 0.35;
-      f.size = c === "break" ? 0.38 : 0.085;
+      f.size = c === "fatal" ? 0.15 : 0.085;
     }
   }
-  function draw(s: Run, dt: number, menu: boolean) {
+  function draw(
+    s: Run,
+    dt: number,
+    menu: boolean,
+    skin = "#15edff",
+    theme = -1,
+  ) {
     if (previous !== s) {
       focus = Math.max(0, s.depth);
-      ending = shake = squash = 0;
+      shake = squash = 0;
       previous = s;
       debris.forEach((f) => (f.life = 0));
+      for (const [p, v] of visible)
+        if (!s.decks.includes(p)) {
+          scene.remove(v.root);
+          pool.push(v.root);
+          visible.delete(p);
+        }
     }
+    const environment = theme < 0 ? Math.floor(s.cleared / 10) % 5 : theme,
+      colors = palette[environment],
+      blend = 1 - Math.exp(-dt * 2.5);
+    safe.forEach((m, i) => m.color.lerp(colors[i + 2], blend));
+    sky.uniforms.topColor.value.lerp(colors[0], blend);
+    sky.uniforms.lowColor.value.lerp(colors[1], blend);
+    scene.fog!.color.copy(sky.uniforms.lowColor.value);
+    tint.color.set(skin);
+    (ball.material as T.MeshPhysicalMaterial).color.copy(tint.color);
+    (ball.material as T.MeshPhysicalMaterial).emissive.copy(tint.color);
     phase += dt;
-    if (s.end) ending += dt;
+
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;
@@ -366,10 +452,11 @@ export function makeScene(canvas: HTMLCanvasElement) {
     const lastFocus = focus;
     focus += (target - focus) * (1 - Math.exp(-dt * 16));
     focus = Math.max(focus, s.depth - 1.5);
-    const y = focus - s.depth + 0.322;
+    const y = focus - s.depth + BALL_RADIUS + 0.002;
     const wide = menu && w > 760;
     camera.aspect = w / h;
-    camera.fov += ((s.burst ? 52 : 44) - camera.fov) * (1 - Math.exp(-dt * 6));
+    camera.fov +=
+      ((s.combo >= 3 ? 48 : 44) - camera.fov) * (1 - Math.exp(-dt * 6));
     camera.setViewOffset(
       w,
       h,
@@ -379,11 +466,11 @@ export function makeScene(canvas: HTMLCanvasElement) {
       h,
     );
     const distance = Math.max(1, 0.71 / camera.aspect);
-    const zoom = s.end === "win" ? Math.min(1, ending) * 0.32 : 0;
+
     camera.position.set(
       Math.sin(phase * 111) * shake,
       6.3 * distance,
-      10.7 * distance * (1 - zoom),
+      10.7 * distance,
     );
     camera.lookAt(0, -0.72, 0);
     camera.updateProjectionMatrix();
@@ -391,61 +478,101 @@ export function makeScene(canvas: HTMLCanvasElement) {
     squash *= Math.exp(-dt * 14);
     shaft.rotation.y = s.angle;
     collars.forEach((o, i) => (o.position.y = (focus % STEP) + (3 - i) * STEP));
-    dust.position.y = focus % 20;
+    const snow = environment === 1,
+      space = environment === 3;
+    dust.material.size +=
+      ((snow ? 0.105 : space ? 0.085 : 0.045) - dust.material.size) * blend;
+    dust.position.y = Math.sin(phase * 0.3) * 2 + (focus % 20) * 0.08;
+    dust.rotation.z += dt * (snow ? 0.08 : 0.014);
+    city.position.y +=
+      ((space ? -42 : environment === 2 ? 2 : 0) - city.position.y) * blend;
+    clouds.forEach(
+      (o) =>
+        (o.material.opacity +=
+          ((space ? 0.05 : environment === 2 ? 0.45 : 0.23) -
+            o.material.opacity) *
+          blend),
+    );
+
     city.rotation.y = s.angle * 0.045;
     clouds.forEach(
       (o, i) => (o.position.x += Math.sin(phase * 0.14 + i) * dt * 0.36),
     );
-    for (const [p, g] of visible)
-      if (!s.decks.includes(p) && p !== s.pickup) {
-        g.children.forEach((o) => {
-          if (o instanceof T.InstancedMesh) o.dispose();
-        });
-        scene.remove(g);
-        visible.delete(p);
-      }
     for (const p of s.decks) if (!visible.has(p)) platform(p);
-    for (const [p, g] of visible) {
-      g.position.y = focus - p.index * STEP;
+    for (const [p, v] of visible) {
+      const g = v.root,
+        solid = s.decks.includes(p);
+      if (!solid) {
+        v.age += dt;
+        const stale = p.index >= s.cleared || p.index < s.cleared - 6;
+        if (stale || (v.age > SHATTER && p !== s.pickup)) {
+          scene.remove(g);
+          pool.push(g);
+          visible.delete(p);
+          continue;
+        }
+      }
+      g.position.y = focus - p.segments[0].y;
       g.rotation.y = rotation(s, p);
-      for (const o of g.children) {
-        o.visible =
-          o.name === "item" ||
-          (p !== s.pickup && (!p.expires || s.tick < p.expires));
-        if (o.name === "face" && p.unstable)
-          (o as T.Mesh).material =
-            p.expires && Math.sin(phase * 30) > 0 ? gold : unstable;
+      // A cleared deck stops colliding at once, so its pieces burst away.
+      const burst = solid ? 0 : Math.min(1, v.age / SHATTER);
+      solids(p).forEach((seg, i) => {
+        const o = g.children[i] as T.Mesh,
+          mid = (seg.start + seg.end) / 2,
+          away = 2.4 * burst;
+        o.visible = burst < 1;
+        o.position.set(
+          Math.sin(mid) * away,
+          -1.2 * burst * burst,
+          Math.cos(mid) * away,
+        );
+        o.scale.setScalar(1 - burst * 0.85);
+        if (seg.kind === "gold" && p.paid) o.material = safe[seg.color];
+      });
+      g.children[PIECES].visible = solid;
+      g.children[PIECES + 1].visible = !!p.item && (solid || p === s.pickup);
+    }
+    for (const f of stains) {
+      f.life -= dt;
+      f.obj.visible = f.life > 0 && f.deck === s.decks[0];
+      if (f.obj.visible && f.deck) {
+        const a = f.angle + rotation(s, f.deck);
+        f.obj.position.set(
+          TRACK_RADIUS * Math.sin(a),
+          focus - f.deck.segments[0].y + 0.012,
+          TRACK_RADIUS * Math.cos(a),
+        );
+        f.obj.rotation.y = a;
+        f.mat.opacity = Math.min(0.86, f.life * 1.4);
       }
     }
-    ball.position.set(0, y, 2.33);
+    ball.position.set(0, y, TRACK_RADIUS);
     ball.scale.set(
-      0.32 + squash * 0.09,
-      0.32 - squash * 0.12 + Math.max(0, s.velocity - 10) * 0.004,
-      0.32,
+      BALL_RADIUS + squash * 0.09,
+      BALL_RADIUS - squash * 0.12 + Math.max(0, s.velocity - 10) * 0.004,
+      BALL_RADIUS,
     );
     ball.visible = s.end !== "fatal";
-    halo.scale.setScalar(s.burst ? 10 : 6);
-    halo.material.color.setHex(s.burst ? 0xffaf23 : 0x00eaff);
-    shield.position.copy(ball.position);
-    shield.visible = s.shield;
-    shield.rotation.y = phase;
+    halo.scale.setScalar(s.combo >= 3 ? 6 : 5);
+    halo.material.color.copy(tint.color);
     light.position.copy(ball.position);
     light.position.y += 0.55;
     shadow.visible =
       !!s.decks.length &&
-      Math.abs(wrap(rotation(s, s.decks[0]))) > s.decks[0].width / 2 &&
+      surface(rotation(s, s.decks[0]), s.decks[0]) !== "gap" &&
       Math.abs(s.depth - s.cleared * STEP) < 1.7;
-    shadow.position.set(0, focus - s.cleared * STEP + 0.034, 2.33);
+    shadow.position.set(0, focus - s.cleared * STEP + 0.034, TRACK_RADIUS);
     shadow.scale.set(0.36, 0.013, 0.36);
     trail.forEach((o, i) => {
-      o.visible = s.velocity > 10 && !s.end;
-      o.position.set(0, y + (i + 1) * 0.19, 2.33);
-      o.scale.setScalar((9 - i) * 0.025);
+      o.material = tint;
+      o.visible = s.velocity > 8 && !s.end;
+      o.position.set(0, y + (i + 1) * 0.19, TRACK_RADIUS);
+      o.scale.setScalar((9 - i) * (s.combo >= 4 ? 0.029 : 0.024));
     });
-    core.visible = s.mode !== "endless" && s.cleared >= CORE - 4;
-    core.position.y = focus - CORE * STEP;
-    core.rotation.y = phase * 2;
-    core.scale.setScalar(1 + zoom * 3);
+    streaks.forEach((o, i) => {
+      o.visible = !s.end && s.combo >= 3 && s.velocity > 8;
+      o.position.y = ((phase * 14 + i * 2.71) % 14) - 7;
+    });
     for (const f of debris) {
       f.life -= dt;
       f.obj.visible = f.life > 0;
@@ -459,16 +586,11 @@ export function makeScene(canvas: HTMLCanvasElement) {
     }
     renderer.render(scene, camera);
   }
-  const unstable = steel(0xcf91ff);
+
   return {
     draw,
     effect,
     dispose() {
-      visible.forEach((g) =>
-        g.children.forEach((o) => {
-          if (o instanceof T.InstancedMesh) o.dispose();
-        }),
-      );
       assets.forEach((a) => a.dispose());
       renderer.dispose();
       renderer.forceContextLoss();

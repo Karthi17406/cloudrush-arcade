@@ -236,7 +236,7 @@ export default function CloudPulse({ back }: { back: () => void }) {
       if (c.page === "menu" || c.page === "board") {
         for (let i = 0; i < Math.round(dt * RATE); i++) {
           const target =
-            guide(demo.part, demo.x % LENGTH) + Math.sin(demo.x / 54) * 36;
+            guide(demo.part, demo.x % LENGTH) + Math.sin(demo.x / 54) * 10;
           advance(demo, demo.y > target !== demo.part.reversed);
           art.push(demo);
         }
@@ -410,8 +410,8 @@ export default function CloudPulse({ back }: { back: () => void }) {
               <h2>Endless Wave</h2>
               <p>
                 Hold ↑, Space, the mouse button or the touchscreen to rise.
-                Release to dive. Fly through gold gates and collect three shards
-                for a shield.
+                Release to dive. Dodge red spikes and floating mines. Fly
+                through gold gates and collect three shards for a shield.
               </p>
               <input
                 type="text"

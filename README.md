@@ -84,22 +84,35 @@ This is a playable event prototype. The two trails retain their stepped collisio
 
 The performance script samples WebGL clears of the main canvas during five seconds of climbing in headless Chrome at 1280 × 720 per preset. It approximates submitted frames and cannot measure display refresh or GPU completion. Use the Chrome Performance panel on the event laptop to confirm actual presentation.
 
-## Cloudfall — 60 Seconds to Core
+## Cloudfall — Endless Descent
 
-Open `/#cloudfall` on the arcade server, or scroll to the game picker. Type a nickname or leave it empty for Guest. Drag horizontally, or hold A/D or the arrow keys. Turn openings beneath the orb. Red stripes end the run unless a shield or smash absorbs the hit. Violet decks flash before they collapse.
+Open `/#cloudfall`. Drag sideways or use A/D or the arrows. Every ring is broken into separate safe islands, striped red zones and several openings. Touching red ends the run immediately, including the edge of a red piece beside an opening. Gold tiles award 3 coins and 45 points on the first bounce. Collect a ring for one coin and 25 points.
 
-- Challenge uses the same 48-deck seed and 60-second limit for everyone. The three-second countdown is separate. Difficulty changes affect newly generated decks, preserving the visible route.
-- Endless generates more decks until impact or a tap on the finish flag. Practice has no timer or board submission. Press Escape to pause or restart practice.
-- A clear gives 10 points. Three uninterrupted clears give 50 extra and two automatic smashes. Five give 100 extra. Each smash gives another 30. Gold rings give 25 each and three charge a smash. The core gives 500 plus 10 per full challenge second left.
-- Sound effects are synthesized in the browser. The music toggle uses the existing arcade MP3. The menu enters a silent autopilot demonstration after 18 seconds without input.
+Each consecutive drop earns 10 points times the chain multiplier, capped at 8×. Three drops give 50 bonus points and five give another 100.
 
-The Express server replays input at 120 Hz before accepting a score in SQLite. Challenge and Endless boards sort by score, then shortest survival time for ties. The arcade points board compares best runs per nickname and mode. A reference score of 1,500 in Cloudfall or 2,000 in Skybound maps to 1,000 AP, with linear scaling. Signal Rush has no server score feed. Local records use browser storage. Guest names are not authenticated. Replay verification checks the physics and scoring but cannot prove a human provided the inputs.
+| Decks | Safe islands | Red zones | Openings | Drops without steering |
+| --- | --- | --- | --- | --- |
+| 1–10 | 2–3 | 2 | 2 | 5 |
+| 11–25 | 2–3 | 3 | 2–3 | 3 |
+| 26–50 | 3–4 | 4 | 3 | up to 2 |
+| 51–75 | 4–5 | 5 | 3–4 | up to 2 |
+| 76+ | 4 | 6 | 4 | 1 |
 
-Run `npm test` for engine and server checks. Run `npm run build` and then `node cloudfall-check.mjs` for Chrome integration checks. The latter launches the production server with a private in-memory database on port 5296 (override with CHECK_PORT) and waits for a real timed round.
+`course(length, seed)` in `src/cloudfall/engine.ts` reproduces any layout. Each deck is fitted to the one above and must pass `flaw()` before play. Tune the arcs in `balance`. Rendering, collision and server replay share the same segments.
+
+Endless, Daily Descent and Practice are untimed. Daily uses a common seed per UTC day. Escape pauses any run. Use the flag to bank a run. Practice is unranked. Coins, best scores, chain records, achievements and cosmetic choices are saved on this device per nickname. Automatic themes change every ten decks. Unlock fixed themes at depths 10, 25, 50 and 100. New orb colors unlock every 20 coins up to 60.
+
+The server replays ranked turn samples at 120 Hz in small batches. Sessions idle for over an hour may lose leaderboard verification. Keep a single server instance for events. A server restart or network interruption can leave local results only. Leaderboards use guest names and cannot verify human input. An arcade score of 1,000 AP corresponds to 1,500 Cloudfall points.
+
+Run `npm test`, then `npm run build` and `node cloudfall-check.mjs` to exercise Chrome with an isolated in-memory database.
+
+### Running a booth without internet
+
+Build beforehand and run `npm start` on the booth machine, then open `http://localhost:5175`. No game needs the internet. If the server stops, an open page can still play every solo game and saves personal bests on the device, but those runs are not ranked. Restart the server before reloading the page. Run `node offline-check.mjs` after a build to rehearse both failures.
 
 ## CloudPulse — Endless Wave
 
-Open `/#cloudpulse`. Hold the mouse, touch the play area, or hold Up Arrow or Space to climb. Release to dive. Pink portals flip the controls until the next normal portal. Collect three gold shards to absorb one collision. End a flight with the flag, or keep flying until impact. Practice retries from the last section boundary and offers a slower flight speed.
+Open `/#cloudpulse`. Hold the mouse, touch the play area, or hold Up Arrow or Space to climb. Release to dive. Dodge red spikes and floating mines. From section 4, every other section is a steep zigzag lined with rows of spikes. Hazards build up while the tunnel narrows and speeds up. Pink portals flip the controls until the next normal portal. Collect three gold shards to absorb one collision. End a flight with the flag, or keep flying until impact. Practice retries from the last section boundary and offers a slower flight speed.
 
 Survival earns 10 points per full second. Each section gives 20, each fragment 25 and each new dimension 100. Precision gates (50) and near misses (15) build a multiplier up to 5× when chained within four seconds. Milestones at 30 seconds and 1, 2, 5, 10 and 20 minutes never end a flight. The shared board converts 3,000 CloudPulse points to 1,000 arcade points.
 

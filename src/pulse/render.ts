@@ -3,6 +3,8 @@ import {
   LENGTH,
   RATE,
   PER_ZONE,
+  MINE,
+  mineY,
   section,
   bounds,
   theme,
@@ -175,18 +177,16 @@ export function painter(canvas: HTMLCanvasElement) {
         ctx.fill();
         ctx.save();
         ctx.clip();
-        for (let j = 0; j < 360; j += 45) {
-          bounds(p, j, t, edge);
-          const y = top ? edge.top : edge.bottom;
-          ctx.beginPath();
-          ctx.moveTo(j - 35, outer);
-          ctx.lineTo(j, y);
-          ctx.lineTo(j + 36, y + (top ? -40 : 40));
-          ctx.fillStyle = j % 90 ? ice + "18" : "#01082355";
-          ctx.fill();
-          ctx.fillStyle = ice + "6b";
-          ctx.fillRect(j, y + (top ? -19 : 15), 16, 3);
+        ctx.beginPath();
+        for (let j = 0; j <= 360; j += 30) {
+          ctx.moveTo(j, 0);
+          ctx.lineTo(j, HEIGHT);
         }
+        for (let j = 0; j <= HEIGHT; j += 30) {
+          ctx.moveTo(0, j);
+          ctx.lineTo(360, j);
+        }
+        line(ice + "26", 1.5);
         if (p.kind === "rotor" && top === p.side < 0) {
           bounds(p, 180, t, edge);
           ctx.translate(180, top ? edge.top - 24 : edge.bottom + 24);
@@ -213,6 +213,45 @@ export function painter(canvas: HTMLCanvasElement) {
           line("#ff376a", 9);
           line("#fff3ed", 2);
         }
+      }
+      for (const { shape } of p.spikes) {
+        const [a, tip, b] = shape,
+          grad = ctx.createLinearGradient(
+            (a[0] + b[0]) / 2,
+            (a[1] + b[1]) / 2,
+            tip[0],
+            tip[1],
+          );
+        grad.addColorStop(0, dark);
+        grad.addColorStop(1, "#ff3f67");
+        ctx.beginPath();
+        for (const [x, y] of shape) ctx.lineTo(x, y);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.lineJoin = "miter";
+        line("#fff0f4", 2);
+      }
+      for (const m of p.mines) {
+        ctx.save();
+        ctx.translate(m.u, mineY(p, m, t));
+        glow(0, 0, 40, "#ff376a88");
+        ctx.rotate(t * 1.6 + m.phase);
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI) / 8,
+            r = i % 2 ? MINE * 0.72 : MINE + 2;
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fillStyle = "#ff3f67";
+        ctx.fill();
+        line("#ffe1e7", 1.5);
+        ctx.beginPath();
+        ctx.arc(0, 0, 4, 0, Math.PI * 2);
+        ctx.fillStyle = "#fff";
+        ctx.fill();
+        ctx.restore();
       }
       if (n >= 0 && n * LENGTH + 180 > s.x) {
         const y = p.mid + p.offset;
@@ -243,9 +282,9 @@ export function painter(canvas: HTMLCanvasElement) {
       ctx.lineTo(a.x - scroll, a.y);
     }
     ctx.lineJoin = "round";
-    line(ice + "26", 19);
-    line(ice + "99", 8);
-    line("#ffffff", 2.6);
+    line(ice + "26", 24);
+    line(ice + "bb", 12);
+    line("#ffffff", 5);
     if (!s.dead) {
       ctx.save();
       ctx.translate(ship, s.y);
