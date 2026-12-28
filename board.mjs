@@ -1,9 +1,11 @@
+import { sliceBoard } from "./slice-board.mjs";
 import { pulseBoard } from "./pulse-board.mjs";
 import { cloudfallBoard } from "./cloudfall-board.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { score, player } from "./src/game.ts";
 export function board(app, file = process.env.DB_PATH || "skybound.sqlite") {
   const db = new DatabaseSync(file);
+  sliceBoard(app, db);
   pulseBoard(app, db);
   cloudfallBoard(app, db);
   db.exec(

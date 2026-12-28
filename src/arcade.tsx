@@ -6,6 +6,7 @@ import { Award, Crosshair, Pause, Play, Volume2, VolumeX } from "lucide-react";
 
 const CloudPulse = lazy(() => import("./pulse/CloudPulse"));
 const Cloudfall = lazy(() => import("./cloudfall/Cloudfall"));
+const CloudSlice = lazy(() => import("./slice/CloudSlice"));
 function MenuMusic() {
   const track = useRef<HTMLAudioElement>(null);
   const [audible, setAudible] = useState(false);
@@ -113,12 +114,14 @@ function Signal({ unlock }: { unlock: () => void }) {
 }
 
 export function Arcade({ launch }: { launch: () => void }) {
+  const [slice, openSlice] = useState(location.hash === "#cloudslice");
   const [pulse, openPulse] = useState(location.hash === "#cloudpulse");
   const [fall, openFall] = useState(location.hash === "#cloudfall");
   useEffect(() => {
     const sync = () => {
       const active = location.hash === "#cloudfall";
       openFall(active);
+      openSlice(location.hash === "#cloudslice");
       openPulse(location.hash === "#cloudpulse");
       if (!active && location.hash === "#games")
         requestAnimationFrame(() => games.current?.scrollIntoView());
@@ -137,12 +140,18 @@ export function Arcade({ launch }: { launch: () => void }) {
   );
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
-    if (fall || pulse) return;
+    if (fall || pulse || slice) return;
     const bg = video.current!;
     bg.defaultPlaybackRate = bg.playbackRate = 0.95;
     if (paused) bg.pause();
     else bg.play().catch(() => pause(true));
-  }, [paused, fall, pulse]);
+  }, [paused, fall, pulse, slice]);
+  if (slice)
+    return (
+      <Suspense fallback={<div>Loading CloudSlice…</div>}>
+        <CloudSlice />
+      </Suspense>
+    );
   if (pulse)
     return (
       <Suspense fallback={<div className="cp">Loading CloudPulse…</div>}>
