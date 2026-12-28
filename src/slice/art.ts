@@ -286,6 +286,34 @@ export function fruit(kind: Item["kind"], golden: boolean, side: number) {
       part(gold, 0, 0, 0.72, 0.72, 0.18);
       part(0xfff491, 0, 0, 0.18, 0.45, 0.08, 0, undefined, 0.08);
       break;
+    case "wood":
+      for (let j = -1; j <= 1; j++) {
+        part(
+          j === 0 ? 0xae5623 : 0xd47e37,
+          0,
+          j * 0.31,
+          1.12,
+          0.3,
+          0.88,
+          0,
+          0xffca7c,
+          0,
+          box(),
+        );
+        part(
+          0x85361b,
+          0,
+          j * 0.31 + 0.05,
+          1,
+          0.028,
+          0.02,
+          0,
+          undefined,
+          0.44,
+          box(),
+        );
+      }
+      break;
     case "chocolate":
       for (let j = -1; j <= 1; j++)
         for (let k = -1; k <= 1; k++)

@@ -7,6 +7,7 @@ import {
   Volume2,
   VolumeX,
   Coins,
+  Settings2,
 } from "lucide-react";
 import {
   createRun,
@@ -21,29 +22,43 @@ import { scene } from "./scene";
 import { skins } from "./art";
 import { sound } from "./sound";
 import { upload } from "./submit";
+import { profile, save, complete, claim } from "./progress";
 import "./slice.css";
-type Mode = "menu" | "ready" | "play" | "pause" | "over" | "shop" | "board";
+type Mode =
+  | "menu"
+  | "ready"
+  | "play"
+  | "pause"
+  | "over"
+  | "shop"
+  | "board"
+  | "complete"
+  | "impact";
 export default function CloudSlice() {
   const canvas = useRef<HTMLCanvasElement>(null),
     pop = useRef<HTMLDivElement>(null);
   const [, refresh] = useReducer((x) => x + 1, 0);
-  const [g] = useState(() => ({
-    s: createRun(7),
-    mode: "menu" as Mode,
-    skin: Number(localStorage.sliceSkin) || 0,
-    preview: 0,
-    owned: Number(localStorage.sliceOwned) || 1,
-    coins: Number(localStorage.sliceCoins) || 0,
-    best: Number(localStorage.sliceBest) || 0,
-    fx: sound(),
-    tap: 0,
-    rank: "",
-    name: localStorage.sliceName || "",
-    board: [] as { name: string; score: number }[],
-    message: "",
-    upload: null as ReturnType<typeof upload> | null,
-    from: "menu" as Mode,
-  }));
+  const [g] = useState(() => {
+    const account = profile();
+    return {
+      account,
+      settings: false,
+      elapsed: 0,
+      count: 0,
+      played: false,
+      s: createRun(account.level, account.bonus),
+      mode: (account.pending ? "complete" : "menu") as Mode,
+      preview: 0,
+      fx: sound(),
+      tap: 0,
+      rank: "",
+      name: localStorage.sliceName || "",
+      board: [] as { name: string; score: number }[],
+      message: "",
+      upload: null as ReturnType<typeof upload> | null,
+      from: "menu" as Mode,
+    };
+  });
   const mode = (m: Mode) => {
     g.mode = m;
     refresh();
@@ -54,17 +69,50 @@ export default function CloudSlice() {
     g.tap = 0;
     g.rank = "";
     pop.current?.replaceChildren();
-    g.s = createRun(Math.floor(Math.random() * 2147483647));
+    g.account = profile();
+    if (g.account.pending) {
+      mode("complete");
+      return;
+    }
+    g.s = createRun(g.account.level, g.account.bonus);
+    g.settings = false;
+    g.elapsed = 0;
+    g.count = 0;
+    g.played = false;
+    if (g.s.bonus) g.fx.play("bonus");
+
     g.fx.unlock();
     mode("ready");
+  }
+  function collect() {
+    if (g.mode !== "complete" || !g.played || !g.account.pending) return;
+    const current = profile();
+    if (
+      current.pending?.level !== g.account.pending.level ||
+      current.pending.bonus !== g.account.pending.bonus
+    ) {
+      start();
+      return;
+    }
+    g.account = save(claim(current));
+    g.fx.play("claim");
+    start();
   }
   function flip() {
     if (g.mode === "ready") {
       g.fx.unlock();
-      g.upload = upload(g.s, g.name.trim() || "Guest", (msg) => {
-        g.rank = msg;
-        refresh();
-      });
+      if (g.s.bonus) {
+        const active = profile();
+        if (!active.bonus || active.level !== g.s.level) {
+          start();
+          return;
+        }
+        g.account = save({ ...active, bonus: false });
+      } else
+        g.upload = upload(g.s, g.name.trim() || "Guest", (msg) => {
+          g.rank = msg;
+          refresh();
+        });
       mode("play");
     }
     if (g.mode === "play") g.tap++;
@@ -72,10 +120,12 @@ export default function CloudSlice() {
   function pause() {
     if (g.mode === "ready") return mode("menu");
     if (g.mode === "play") {
+      g.tap = 0;
       g.fx.pause();
       mode("pause");
     } else if (g.mode === "pause") {
       g.fx.unlock();
+      g.settings = false;
       mode("play");
     }
   }
@@ -114,10 +164,15 @@ export default function CloudSlice() {
         const previousTick = s.tick;
         debt += dt;
         s.cue = (cue, i, pts) => {
-          if (cue === "slice" && i) g.fx.cut(i, s.combo);
+          g.fx.event(cue, i, s.combo, s.receipt?.zone ?? -1);
           if (cue === "tower" && i) {
             view.burst(i);
-            flash("CLOUD " + zoneLabels[s.lastZone] + "  ·  +" + pts, true);
+            flash(
+              s.bonus && s.receipt!.zone === 7
+                ? "×5"
+                : zoneLabels[s.receipt!.zone],
+              true,
+            );
           }
           if (i && (cue === "slice" || cue === "coin")) {
             view.cut(i);
@@ -137,25 +192,47 @@ export default function CloudSlice() {
             );
           if (cue === "rush") flash("CLOUD COMBO!", true);
         };
-        while (debt >= 1 / RATE && !s.dead) {
+        while (debt >= 1 / RATE && !s.dead && !s.receipt) {
           const tap = g.tap > 0;
           if (tap) g.tap--;
           step(s, tap);
           g.upload?.push(+tap);
           debt -= 1 / RATE;
         }
-        if (s.score > g.best) {
-          g.best = s.score;
-          localStorage.sliceBest = g.best;
-        }
-        if (s.dead) {
-          g.coins += s.coins;
-          localStorage.sliceCoins = g.coins;
+        g.fx.update();
+        if (s.receipt) {
+          const active = profile();
+          g.account = save(complete(active, s));
+          g.elapsed = 0;
+          g.tap = 0;
+          mode(g.account.pending ? "impact" : "menu");
+        } else if (s.dead) {
+          pop.current?.replaceChildren();
+          g.tap = 0;
           mode("over");
           dirty = true;
         }
         if (Math.floor(previousTick / 4) !== Math.floor(s.tick / 4)) refresh();
       } else debt = 0;
+      if (g.mode === "impact" && (g.elapsed += dt) > 0.62) {
+        g.elapsed = 0;
+        pop.current?.replaceChildren();
+        mode("complete");
+      }
+      if (g.mode === "complete" && !g.played) {
+        const old = Math.floor(g.elapsed * 15);
+        g.elapsed += dt;
+        if (g.elapsed >= 1.03) {
+          g.played = true;
+          g.count = 1;
+          g.fx.play("victory");
+        } else {
+          g.count = 1 - (1 - g.elapsed / 1.03) ** 2;
+          if (Math.floor(g.elapsed * 15) !== old)
+            g.fx.play("count", 0.91, 0, 1 + g.count * 0.38);
+        }
+        refresh();
+      }
       if (canvas.current) {
         canvas.current.dataset.state = [
           s.tick,
@@ -164,18 +241,18 @@ export default function CloudSlice() {
           s.angle.toFixed(3),
           Number(s.grounded),
           s.sliced,
-          s.courses,
-          s.lastZone,
+          s.level,
+          s.receipt?.zone ?? -1,
           s.score,
           s.dead,
         ].join(",");
       }
-      if (dirty || !["pause", "over", "board"].includes(g.mode)) {
+      if (dirty || !["pause", "over", "board", "complete"].includes(g.mode)) {
         view.render(
           s,
           dt,
           ["menu", "shop"].includes(g.mode),
-          g.mode === "shop" ? g.preview : g.skin,
+          g.mode === "shop" ? g.preview : g.account.skin,
         );
         dirty = false;
       }
@@ -209,13 +286,14 @@ export default function CloudSlice() {
       view.dispose();
     };
   }, [g]);
-  const { s, fx } = g,
+  const { s, fx, account } = g,
+    r = account.pending,
     live = g.mode === "play" || g.mode === "ready",
     rush = rushing(s),
-    cost = g.preview * 5,
-    owned = g.owned & (1 << g.preview);
+    cost = [0, 250, 650, 1100, 1800, 2700, 3900, 5500][g.preview],
+    owned = g.account.owned & (1 << g.preview);
   const back = (
-    <button onClick={() => (location.hash = "games")}>
+    <button data-exit onClick={() => (location.hash = "games")}>
       <ArrowLeft size={18} />
       Back to Arcade
     </button>
@@ -227,7 +305,18 @@ export default function CloudSlice() {
     </button>
   );
   return (
-    <div className={"cs " + (rush ? "cs-rush" : "")}>
+    <div
+      className={"cs " + (s.bonus ? "cs-bonus " : "") + (rush ? "cs-rush" : "")}
+      onClickCapture={(e) => {
+        if (
+          (e.target as Element).closest("button") &&
+          !(e.target as Element).closest("[data-exit]")
+        ) {
+          fx.unlock();
+          fx.play("click");
+        }
+      }}
+    >
       <canvas
         aria-label="CloudSlice course"
         ref={canvas}
@@ -250,25 +339,66 @@ export default function CloudSlice() {
             <Pause />
           </button>
         )}
+        {["menu", "pause"].includes(g.mode) && (
+          <button
+            aria-label="Audio settings"
+            aria-expanded={g.settings}
+            onClick={() => {
+              g.settings = !g.settings;
+              refresh();
+            }}
+          >
+            <Settings2 />
+          </button>
+        )}
         <button
-          aria-label="Sound effects"
-          aria-pressed={fx.effects}
+          aria-label="Mute"
+          aria-pressed={fx.settings.muted}
           onClick={() => {
-            if (g.mode !== "pause") fx.unlock();
-            fx.effects = !fx.effects;
-            localStorage.sliceFX = fx.effects ? "on" : "off";
+            fx.set("muted", Number(!fx.settings.muted));
             refresh();
           }}
         >
-          {fx.effects ? <Volume2 /> : <VolumeX />}
+          {fx.settings.muted ? <VolumeX /> : <Volume2 />}
         </button>
+        {g.settings && ["menu", "pause"].includes(g.mode) && (
+          <div className="cs-mix">
+            {(["master", "effects", "music"] as const).map((k) => (
+              <label key={k}>
+                {k === "effects" ? "Sound effects" : k}{" "}
+                <span>{Math.round(fx.settings[k] * 100)}%</span>
+                <input
+                  aria-label={k}
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(fx.settings[k] * 100)}
+                  onChange={(e) => {
+                    fx.unlock();
+                    fx.set(k, +e.target.value / 100);
+                    refresh();
+                  }}
+                  onPointerUp={() => fx.play("click")}
+                />
+              </label>
+            ))}
+            <button
+              onClick={() => {
+                g.settings = false;
+                refresh();
+              }}
+            >
+              Done
+            </button>
+          </div>
+        )}
       </div>
       {live ? (
         <>
           <div className="cs-hud">
-            COURSE {s.courses + 1}
-            <strong>{s.score.toLocaleString()}</strong> BEST {g.best} · ×
-            {multiplier(s.combo)}
+            {s.bonus ? "CLOUD RUSH • BONUS" : "LEVEL " + s.level}
+            <strong>{s.score.toLocaleString()}</strong> BEST {g.account.best} ·
+            ×{multiplier(s.combo)}
             <div className="cs-meter">
               <div
                 style={{
@@ -281,9 +411,58 @@ export default function CloudSlice() {
             CLOUD RUSH {rush ? "×2" : s.energy + "%"}
           </div>
           {g.mode === "ready" && (
-            <div className="cs-tip">TAP ANYWHERE TO JUMP AND FLIP!</div>
+            <div className="cs-tip">
+              {s.bonus
+                ? "BONUS • ONE ATTEMPT"
+                : s.level === 1
+                  ? "TAP TO FLIP • TAP AGAIN IN THE AIR"
+                  : "TAP TO FLIP"}
+            </div>
           )}
         </>
+      ) : g.mode === "impact" ? null : g.mode === "complete" && r ? (
+        <div className="cs-veil">
+          <div className="cs-result" role="dialog" aria-label="Level completed">
+            <Trophy size={38} />
+            <h2>{r.bonus ? "BONUS STAGE" : "LEVEL " + r.level} COMPLETED!</h2>
+            <div className="cs-target">
+              {r.bonus && r.zone === 7 ? "×5" : zoneLabels[r.zone]}{" "}
+              {r.zone === 7 && !r.bonus
+                ? " • CLOUD RUSH UNLOCKED"
+                : " • TOWER HIT"}
+            </div>
+            <div className="cs-amount">
+              Score{" "}
+              <strong>{Math.round(r.base * g.count).toLocaleString()}</strong>
+            </div>
+            <div className="cs-amount">
+              Bonus{" "}
+              <strong>
+                {r.delta > 0 ? "+" : ""}
+                {Math.round(r.delta * g.count).toLocaleString()}
+              </strong>
+            </div>
+            <div className="cs-amount cs-total">
+              Result{" "}
+              <strong>{Math.round(r.result * g.count).toLocaleString()}</strong>
+            </div>
+            <div>
+              Personal best {account.best.toLocaleString()} {g.rank}
+            </div>
+            <button
+              disabled={!g.played}
+              className="cs-primary"
+              onClick={collect}
+            >
+              Claim &amp; Continue
+            </button>
+            <div className="cs-payout">
+              <Coins size={16} /> {r.result.toLocaleString()} + {r.coins}{" "}
+              collected coins
+            </div>
+            {back}
+          </div>
+        </div>
       ) : (
         <div className={"cs-panel cs-" + g.mode}>
           {g.mode === "menu" && (
@@ -298,7 +477,7 @@ export default function CloudSlice() {
               </div>
               <div className="cs-sub">SLICE, FLIP &amp; SURVIVE</div>
               <div>
-                Best {g.best}　·　{g.coins} coins
+                Best {g.account.best}　·　{g.account.coins} coins
               </div>
               <input
                 aria-label="Nickname"
@@ -312,12 +491,12 @@ export default function CloudSlice() {
               />
               <button className="cs-primary" onClick={start}>
                 <Play fill="currentColor" />
-                Play
+                {account.bonus ? "Play bonus" : "Play level " + account.level}
               </button>
               <div className="cs-row">
                 <button
                   onClick={() => {
-                    g.preview = g.skin;
+                    g.preview = g.account.skin;
                     mode("shop");
                   }}
                 >
@@ -332,7 +511,7 @@ export default function CloudSlice() {
             <>
               <div className="cs-sub">
                 <Coins />
-                {g.coins} coins
+                {g.account.coins} coins
               </div>
               <strong>{skins[g.preview]}</strong>
               <div className="cs-row">
@@ -351,16 +530,25 @@ export default function CloudSlice() {
               </div>
               <button
                 className="cs-primary"
-                disabled={!owned && g.coins < cost}
+                disabled={!owned && g.account.coins < cost}
                 onClick={() => {
-                  if (!owned) {
-                    g.coins -= cost;
-                    g.owned |= 1 << g.preview;
-                    localStorage.sliceCoins = g.coins;
-                    localStorage.sliceOwned = g.owned;
+                  const latest = profile();
+                  if (
+                    latest.pending ||
+                    latest.coins !== account.coins ||
+                    latest.owned !== account.owned
+                  ) {
+                    g.account = latest;
+                    refresh();
+                    return;
                   }
-                  g.skin = g.preview;
-                  localStorage.sliceSkin = g.skin;
+                  if (!owned) {
+                    g.account.coins -= cost;
+                    g.account.owned |= 1 << g.preview;
+                    fx.play("unlock");
+                  }
+                  g.account.skin = g.preview;
+                  save(g.account);
                   mode("menu");
                 }}
               >
@@ -375,7 +563,7 @@ export default function CloudSlice() {
               <button className="cs-primary" onClick={pause}>
                 Resume
               </button>
-              <button onClick={start}>Restart</button>
+              {!s.bonus && <button onClick={start}>Restart</button>}
               {back}
             </>
           )}
@@ -384,18 +572,19 @@ export default function CloudSlice() {
               <div className="cs-sub">
                 {s.dead === "fall" ? "OFF THE EDGE" : "BLADE DOWN"}
               </div>
-              <strong>{s.score.toLocaleString()} pts</strong>
+              <strong>{s.bonus ? "Bonus ended" : "Level " + s.level}</strong>
               <div>
-                Best {g.best}　{g.rank}
-              </div>
-              <div className="cs-stats">
                 {s.sliced} sliced · {s.best} streak
-                <br />
-                {Math.floor(s.x)} m · +{s.coins} coins
+              </div>
+              <div>
+                <Coins size={16} /> {account.coins} saved · Best {account.best}
               </div>
               <button className="cs-primary" onClick={start}>
-                Play Again
+                {s.bonus
+                  ? "Continue to level " + account.level
+                  : "Retry level " + s.level}
               </button>
+              <button onClick={() => mode("menu")}>Menu</button>
               {rank}
               {back}
             </>

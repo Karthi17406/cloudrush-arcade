@@ -1,6 +1,7 @@
 import { test, expect } from "vitest";
 import {
   createRun,
+  settle,
   step,
   RATE,
   RUSH_TICKS,
@@ -122,7 +123,7 @@ function jump(s: Run, second = 0, third = 0) {
   do {
     step(s, t === 0 || t === second || t === third);
     if (++t > 300) throw Error("Flight failed to settle");
-  } while (!s.dead && !s.grounded);
+  } while (!s.dead && !s.grounded && !s.receipt);
 }
 test("idle never launches or slices, including after a landing", () => {
   const s = createRun(7);
@@ -153,7 +154,7 @@ test("idle never launches or slices, including after a landing", () => {
     combo: 0,
     energy: 0,
     tick: 0,
-    courses: 0,
+    receipt: null,
   });
 });
 test("one impulse gives a full flip, another press gives fresh height", () => {
@@ -174,53 +175,91 @@ test("one impulse gives a full flip, another press gives fresh height", () => {
   while (!s.grounded) step(s, false);
   expect(s.x - initial).toBeGreaterThan(initial);
 });
-test("all six physical bands award only their own section reward once", () => {
-  for (const [zone, taps] of [
-    [0, [0]],
-    [1, [3]],
-    [2, [9]],
-    [3, [18]],
-    [4, [48]],
-    [5, [12, 48]],
-  ] as const) {
-    const s = createRun(7);
-    for (let k = 1; k <= 6; k++)
-      jump(s, s.sections.find((p) => p.index === k)!.second);
-    s.rush = 0;
-    s.score = 240;
-    s.sectionStart = 40;
+test("all eight physical bands award once and freeze the simulation", () => {
+  for (const [zone, a, b] of [
+    [0, 0, 0],
+    [1, 2, 0],
+    [2, 8, 0],
+    [3, 12, 0],
+    [4, 18, 0],
+    [5, 28, 0],
+    [6, 4, 38],
+    [7, 26, 54],
+  ]) {
+    const s = createRun(1);
+    for (const p of s.sections.slice(1, 7)) jump(s, p.second);
+    s.score = 207;
     s.sections.forEach((p) => (p.items = []));
-    jump(s, taps[0], taps[1]);
-    expect(s.lastZone).toBe(zone);
-    expect(s.courses).toBe(1);
-    for (let t = 0; t < 60; t++) step(s, false);
-    expect(s.score).toBe(240 + [10, 25, 50, 200, 400, 800][zone]);
+    let hits = 0;
+    s.cue = (c) => {
+      if (c === "tower") hits++;
+    };
+    jump(s, a, b);
+    const { tick } = s;
+    for (let k = 0; k < 100; k++) step(s, true);
+    expect(s.tick).toBe(tick);
+    expect(hits).toBe(1);
+    expect(s.receipt).toEqual({
+      zone,
+      base: 207,
+      result: [103, 157, 257, 307, 414, 621, 1035, 207][zone],
+      delta: s.score - 207,
+    });
   }
+  expect(settle(32, 1).result).toBe(0);
 });
-test("missing the second impulse hits spikes or falls through a gap", () => {
+test("failed attempt loses only unclaimed rewards and regenerates the same platforms", () => {
   for (const fail of [3, 5]) {
-    const s = createRun(7);
-    for (let j = 1; j <= fail; j++)
-      jump(s, j === fail ? 0 : s.sections.find((p) => p.index === j)!.second);
+    const s = createRun(1);
+    for (let k = 1; k <= fail; k++)
+      jump(s, k === fail ? 0 : s.sections[k].second);
     expect(s.dead).toBe(fail === 3 ? "hit" : "fall");
+    expect(s.score + s.coins).toBe(0);
+    expect(s.receipt).toBeNull();
+    expect(s.sections.map((p) => p.anchor)).toEqual(
+      createRun(s.level).sections.map((p) => p.anchor),
+    );
   }
 });
-test("seeded courses remain traversable with bounded active platforms", () => {
-  const kinds = new Set();
-  for (let seed = 0; seed < 16; seed++) {
-    const s = createRun(seed);
-    for (let j = 1; j <= 140; j++) {
-      const pad = s.sections.find((p) => p.index === j)!;
-      for (const h of pad.hazards) kinds.add(h.kind);
-      jump(s, pad.second);
-      if (
-        s.dead ||
-        s.sections.length > 18 ||
-        Math.abs(s.x - pad.anchor) > 0.001
-      )
-        throw Error(JSON.stringify([seed, j, s.x, pad.anchor, s.dead]));
+test("playable paths through 500 levels and one-shot bonus courses", () => {
+  for (let level = 1; level <= 500; level++) {
+    for (const bonus of [true, false]) {
+      const s = createRun(level, bonus);
+      for (const p of s.sections.slice(1)) jump(s, p.second);
+      if (!s.receipt || s.dead) throw Error("failed level " + level);
     }
-    expect(s.courses).toBe(20);
   }
-  expect(kinds.size).toBe(4);
+});
+import { claim, complete, type Profile } from "./src/slice/progress";
+test("settle and claim once, never chain bonus tickets", () => {
+  const profile: Profile = {
+    level: 1,
+    bonus: false,
+    coins: 82,
+    skin: 1,
+    owned: 3,
+    best: 49,
+    pending: null,
+  };
+  const s = createRun(1);
+  for (const p of s.sections.slice(1, 7)) jump(s, p.second);
+  jump(s, 26, 54);
+  const pending = complete(profile, s);
+  expect(pending.coins).toBe(82);
+  const paid = claim(pending);
+  expect(paid).toMatchObject({
+    level: 2,
+    bonus: true,
+    coins: 82 + s.score + s.coins,
+    skin: 1,
+    owned: 3,
+  });
+  expect(claim(paid)).toEqual(paid);
+  const stage = createRun(2, true);
+  for (const p of stage.sections.slice(1, 7)) jump(stage, p.second);
+  jump(stage, 26, 54);
+  const after = claim(complete({ ...paid, bonus: false }, stage));
+  expect(after.level).toBe(2);
+  expect(after.bonus).toBe(false);
+  expect(after.coins).toBeGreaterThan(paid.coins);
 });

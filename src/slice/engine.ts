@@ -19,6 +19,7 @@ export const normals = [
   "strawberry",
   "cheese",
   "chocolate",
+  "wood",
   "soap",
   "jelly",
 ] as const;
@@ -71,22 +72,42 @@ export type Cue =
 export const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 export const multiplier = (combo: number) =>
   combo >= 20 ? 5 : combo >= 10 ? 3 : combo >= 5 ? 2 : 1;
-// Difficulty from 0 to 1. A strong score brings it on a little sooner.
-export const level = (x: number, score: number) =>
-  1 - Math.exp(-(x + Math.min(score * 0.04, x * 0.4)) / 750);
-
 function dice(s: { seed: number }) {
   s.seed = (s.seed + 0x6d2b79f5) | 0;
   let t = Math.imul(s.seed ^ (s.seed >>> 15), 1 | s.seed);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-export const zoneLabels = ["+10", "+25", "+50", "×2", "×3", "×5"];
-export const zoneColors = [
-  0x087acb, 0x00b8dc, 0x14c583, 0xff9b15, 0xef489b, 0x8245e6,
+export const zoneLabels = [
+  "÷2",
+  "−50",
+  "+50",
+  "+100",
+  "×2",
+  "×3",
+  "×5",
+  "BONUS",
 ];
-export const BAND = 1.06,
+export const zoneColors = [
+  0xba3974, 0xf14b7e, 0x238bcc, 0x16c5dc, 0x17bc85, 0x7559df, 0xe75aae,
+  0xffae10,
+];
+export const BAND = 0.77,
   TOWER_HEIGHT = CEILING + TIP;
+export function settle(base: number, zone: number, bonus = false) {
+  const result = [
+    Math.floor(base / 2),
+    Math.max(0, base - 50),
+    base + 50,
+    base + 100,
+    base * 2,
+    base * 3,
+    base * 5,
+    bonus ? base * 5 : base,
+  ][zone];
+  if (result === undefined) throw RangeError("Unknown tower zone");
+  return { base, zone, delta: result - base, result };
+}
 const drag = Math.exp(-0.21 / RATE);
 const launchSpeed = 6.55;
 // Use exactly the same discrete ballistic arc for placing landing pads and play.
@@ -110,7 +131,7 @@ function distance(dy: number, second: number) {
   throw Error("Unreachable height");
 }
 export function generate(
-  source: { seed: number },
+  source: { seed: number; level: number; bonus: boolean },
   hard: number,
   before?: Section,
 ): Section {
@@ -121,7 +142,7 @@ export function generate(
   const top =
     !index || slot === 0
       ? 0
-      : index < 7
+      : source.level === 1 || source.bonus
         ? [0, 0, 0.96, 0.96, 0.22, 0.22, 0][index]
         : slot === 6
           ? 0
@@ -129,7 +150,7 @@ export function generate(
   const long =
     slot === 3 ||
     slot === 5 ||
-    (index > 7 && slot === 2 && roll() < hard * 0.6);
+    (source.level > 2 && slot === 2 && roll() < hard * 0.6);
   const second = long ? 40 + Math.round((roll() - 0.5) * hard * 26) : 0;
   const start = before?.anchor ?? 0;
   const anchor = before ? start + distance(top - last, second) : 0;
@@ -153,7 +174,7 @@ export function generate(
   };
   if (!index) return p;
   if (slot === 0) {
-    p.tower = { x: anchor + 0.56, zone: -1 };
+    p.tower = { x: anchor + 0.68, zone: -1 };
     return p;
   }
   function item(
@@ -181,7 +202,7 @@ export function generate(
     const middle = start + (anchor - start) * 0.56;
     if (slot === 3 || slot === 2) {
       const kind: HazardKind =
-        index === 3
+        source.level === 1
           ? "spikes"
           : (["spikes", "barrier", "block", "rotor"] as const)[
               Math.floor(roll() * 4)
@@ -204,17 +225,19 @@ export function generate(
     );
   }
   const stack: Food =
-    slot === 1
-      ? "jelly"
-      : slot === 2
-        ? "watermelon"
-        : slot === 3
-          ? "chocolate"
-          : slot === 4
-            ? "apple"
-            : slot === 5
-              ? "cake"
-              : "pineapple";
+    source.level > 1 && slot === 3 && source.level % 2 === 0
+      ? "wood"
+      : slot === 1
+        ? "jelly"
+        : slot === 2
+          ? "watermelon"
+          : slot === 3
+            ? "chocolate"
+            : slot === 4
+              ? "apple"
+              : slot === 5
+                ? "cake"
+                : "pineapple";
   const count = slot === 1 || slot === 3 ? 3 : slot === 4 ? 2 : 1;
   for (let j = 0; j < count; j++)
     item(
@@ -223,6 +246,17 @@ export function generate(
       top + 0.49 + j * 0.94,
     );
   if (slot === 4) item("apple", anchor + 0.85, top + 0.5);
+  if (source.bonus) {
+    p.hazards = [];
+    for (const i of p.items)
+      if (i.kind !== "coin" && i.kind !== "crystal") {
+        i.kind = roll() < 0.5 ? "watermelon" : "apple";
+        i.tier = "golden";
+      }
+    for (let j = 0; j < 3; j++)
+      item("coin", anchor - 0.85, top + 0.44 + j * 0.69);
+    item("cloud", start + 1.4, last + 1.92, "bonus");
+  }
   return p;
 }
 // Solid parts of a hazard right now, relative to nothing: world boxes and arms.
@@ -355,17 +389,18 @@ function reach(b: Body, i: Item, from: number, to: number, edge = 0) {
     k = Math.max(from, Math.min(to, dx * cos + dy * sin));
   return Math.hypot(dx - cos * k, dy - sin * k);
 }
-export function createRun(seed: number) {
+export function createRun(level: number, bonus = false) {
+  const seed = (Math.imul(level, 0x9e3779b1) ^ (bonus ? 0x71c923 : 0)) >>> 0;
   const s = {
     seed,
-    initialSeed: seed,
+    level,
+    bonus,
+    receipt: null as ReturnType<typeof settle> | null,
     tick: 0,
     x: 0,
     y: STAND,
     vx: 0,
-    courses: 0,
-    lastZone: -1,
-    sectionStart: 0,
+
     vy: 0,
     angle: REST,
     spin: 0,
@@ -382,19 +417,13 @@ export function createRun(seed: number) {
     sections: [] as Section[],
     cue: (_c: Cue, _i?: Item, _points?: number) => {},
   };
-  extend(s);
+  const difficulty = bonus ? 0 : 1 - Math.exp(-(level - 1) / 9);
+  for (let n = 0; n <= 7; n++)
+    s.sections.push(generate(s, difficulty, s.sections.at(-1)));
   return s;
 }
 export type Run = ReturnType<typeof createRun>;
 export const rushing = (s: Run) => s.tick < s.rush;
-function extend(s: Run) {
-  let last = s.sections[s.sections.length - 1];
-  while (!last || last.to < s.x + 48) {
-    last = generate(s, last ? level(last.to, s.score) : 0, last);
-    s.sections.push(last);
-  }
-  while (s.sections[0].to < s.x - 14) s.sections.shift();
-}
 // Bonus clouds appear along the next five seconds of the course.
 function shower(s: Run) {
   for (let k = 0; k < 11; k++) {
@@ -456,17 +485,12 @@ function towerHit(s: Run, p: Section) {
       const t =
         px < 0 ? -px / (x - px) : px > 0.52 ? (0.52 - px) / (x - px) : 0;
       const height = py + (y - py) * t;
-      const zone = Math.min(5, Math.floor(height / BAND));
+      const zone = Math.min(zoneLabels.length - 1, Math.floor(height / BAND));
       if (zone >= 0 && height <= TOWER_HEIGHT) {
         tower.zone = zone;
-        s.lastZone = zone;
-        const gain =
-          zone < 3
-            ? [10, 25, 50][zone]
-            : [1, 2, 4][zone - 3] * (s.score - s.sectionStart);
-        s.score += gain;
-        s.sectionStart = s.score;
-        s.courses++;
+        s.receipt = settle(s.score, zone, s.bonus);
+        s.score = s.receipt.result;
+        s.vx = s.vy = s.spin = 0;
         s.cue(
           "tower",
           {
@@ -477,7 +501,7 @@ function towerHit(s: Run, p: Section) {
             r: 0.5,
             done: true,
           },
-          gain,
+          s.receipt.delta,
         );
         return;
       }
@@ -487,16 +511,18 @@ function towerHit(s: Run, p: Section) {
   }
 }
 export function step(s: Run, tap: boolean) {
-  if (s.dead) return;
+  if (s.dead || s.receipt) return;
   const resting = s.grounded && !tap;
   const event = fly(s, s.sections, tap);
   if (event) s.cue(event);
   if (strikes(s, s.sections)) {
+    s.score = s.coins = s.vx = s.vy = s.spin = 0;
     s.dead = "hit";
     s.cue("hit");
     return;
   }
   if (s.y < -5) {
+    s.score = s.coins = s.vx = s.vy = s.spin = 0;
     s.dead = "fall";
     s.cue("fall");
     return;
@@ -508,7 +534,10 @@ export function step(s: Run, tap: boolean) {
   if (resting || s.blocked) return;
   for (const p of s.sections) {
     if (p.from > s.x + 12) break;
-    if (p.tower) towerHit(s, p);
+    if (p.tower) {
+      towerHit(s, p);
+      if (s.receipt) return;
+    }
     for (const i of p.items) {
       if (i.done || i.x > s.x + 2) continue;
       if (i.x < s.x - 1.7) {
@@ -532,7 +561,11 @@ export function step(s: Run, tap: boolean) {
       s.sliced++;
       s.combo++;
       s.best = Math.max(s.best, s.combo);
-      const points = worth[i.tier] * multiplier(s.combo) * (rushing(s) ? 2 : 1);
+      const points =
+        worth[i.tier] *
+        (s.bonus ? 2 : 1) *
+        multiplier(s.combo) *
+        (rushing(s) ? 2 : 1);
       s.score += points;
       if (i.tier === "golden") s.coins += 3;
       if (s.sliced % 5 === 0) s.coins++;
@@ -550,5 +583,4 @@ export function step(s: Run, tap: boolean) {
       }
     }
   }
-  extend(s);
 }

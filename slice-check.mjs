@@ -19,6 +19,7 @@ try {
   });
   const errors = [];
   p.on("pageerror", (e) => {
+    console.log(e.stack);
     errors.push(e.message);
   });
   p.on("console", (m) => {
@@ -36,214 +37,186 @@ try {
       break;
     await sleep(150);
   }
+  await p.addInitScript(() => {
+    window.meter = { peak: 0, events: 0, wins: 0 };
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (dest, ...args) {
+      if (dest instanceof AudioDestinationNode) {
+        const meter = this.context.createAnalyser(),
+          data = new Float32Array(2048);
+        connect.call(this, meter);
+        setInterval(() => {
+          meter.getFloatTimeDomainData(data);
+          for (const v of data)
+            window.meter.peak = Math.max(window.meter.peak, Math.abs(v));
+        }, 14);
+      }
+      return connect.call(this, dest, ...args);
+    };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.meter.events++;
+      if (this.buffer.duration === 1.2) window.meter.wins++;
+      return start.apply(this, args);
+    };
+  });
   await p.goto(url + "/#games");
-  const card = p.locator(".slice-tile img");
-  await card.evaluate((e) =>
-    e.closest(".slice-tile").scrollIntoView({ block: "center" }),
-  );
-  await p.waitForFunction(
-    () => document.querySelector(".slice-tile img")?.naturalWidth > 0,
-  );
+  await p.locator(".slice-tile").evaluate((e) => e.scrollIntoView());
   await click("Play now — CloudSlice");
-  await p.locator(".cs-menu").waitFor();
-  await sleep(650);
-  await p.screenshot({ path: "/tmp/csm.jpg" });
-  await p.getByLabel("Nickname").fill("Nova");
-  assert.equal(
-    await p.getByRole("button", { name: "Music", exact: true }).count(),
-    0,
-  );
-  await click("Sound effects");
-  await click("Sound effects");
-  await click("Play");
+  const saved = () =>
+    p.evaluate(() => JSON.parse(localStorage.getItem("cloudslice.profile.v1")));
   const state = () =>
     p
       .locator(".cs canvas")
       .evaluate((e) => e.dataset.state.split(",").map(Number));
-  const settle = async (min) =>
-    p.waitForFunction((x) => {
-      const a = document.querySelector(".cs canvas").dataset.state.split(",");
-      return +a[1] > x && +a[4] === 1;
-    }, min);
-  await sleep(300);
-  const idle = await state(),
-    camera = await p.locator(".cs canvas").getAttribute("data-camera");
-  await p.screenshot({ path: "/tmp/start.jpg" });
-  await sleep(30000);
+  await p.getByLabel("Nickname").fill("Nova");
+  await click("Audio settings");
+  await p.getByLabel("effects", { exact: true }).fill("78");
+  await click("Done");
+  await click("Play level 1");
+  await sleep(250);
+  const idle = await state();
+  await sleep(800);
   assert.deepEqual(await state(), idle);
-  assert.equal(idle[8], 0);
-  assert.equal(
-    await p.locator(".cs canvas").getAttribute("data-camera"),
-    camera,
-  );
-  console.log("30s idle", idle, camera);
-  await p.evaluate(() => {
-    window.times = [];
-    function frame(t) {
-      window.times.push(t);
-      if (window.times.length < 180) requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-  });
-  await p.mouse.click(390, 300);
-  await sleep(300);
-  await p.screenshot({ path: "/tmp/jump.jpg" });
-  await settle(4);
-  const landed = await state();
-  assert.ok(landed[5] > 0 && landed[8] > 0);
-  await sleep(650);
-  assert.deepEqual((await state()).slice(1), landed.slice(1));
-  console.log("landing", landed);
+  const initial = await p.evaluate(() => window.meter.events);
   await p.keyboard.down("Space");
-  await settle(8);
+  await sleep(1150);
   await p.keyboard.down("Space");
-  await sleep(1200);
-  assert.ok((await state())[1] < 9);
+  await sleep(180);
   await p.keyboard.up("Space");
-  await p.screenshot({ path: "/tmp/spikes.jpg" });
-  console.log(
-    "held Space",
-    await state(),
+  const landed = await state();
+  assert.ok(landed[1] > 4 && landed[1] < 5 && landed[4] === 1 && landed[5] > 0);
+  assert.ok((await p.evaluate(() => window.meter.events)) > initial);
+  await p.mouse.click(300, 300);
+  await sleep(1000);
+  await p.mouse.click(300, 300);
+  await p.locator(".cs-over").waitFor();
+  await click("Retry level 1");
+  // Press only on grounded frames except for explicitly timed second and third flips.
+  async function course(taps, miss = false) {
     await p.evaluate(
-      () =>
-        (1000 * (window.times.length - 1)) /
-        (window.times.at(-1) - window.times[0]),
-    ),
-  );
-  await p.keyboard.press("Space");
-  await p
-    .locator(".cs-over")
-    .getByText(/Rank #1/)
-    .waitFor({ timeout: 30000 });
-  assert.match(await p.locator(".cs-over").innerText(), /BLADE DOWN/i);
-  const best = await p.evaluate(() => Number(localStorage.sliceBest));
-  assert.ok(best > 0);
-  await click("Leaderboard");
-  assert.match(await p.locator(".cs-rank").innerText(), /Nova/);
-  const scores = await fetch(url + "/arcade/points").then((r) => r.json());
-  assert.equal(scores.find((r) => r.mode === "cloudslice").score, best);
-  await click("Back");
-  await click("Play Again");
-  assert.equal(await p.locator(".cs-hud strong").textContent(), "0");
-  // Drive repeated presses from animation frames to avoid timer jitter over gaps.
-  async function course(failGap) {
-    await p.evaluate((fail) => {
-      let jumps = 0,
-        at = 0,
-        again = false;
-      const el = document.querySelector(".cs canvas");
-      const press = () =>
-        el.dispatchEvent(
-          new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
-        );
-      function frame() {
-        const [tick, x, y, a, ground] = el.dataset.state.split(",").map(Number);
-        if (document.querySelector(".cs-over")) return;
-        if (ground && jumps < 6 && tick >= at) {
-          jumps++;
-          at = tick + 40;
-          again = jumps === 3 || (!fail && jumps === 5);
-          press();
-        } else if (again && tick >= at) {
-          again = false;
-          press();
+      ({ taps, miss }) => {
+        const el = document.querySelector(".cs canvas");
+        let jumps = 0,
+          at = 0,
+          queue = [];
+        const press = () =>
+          el.dispatchEvent(
+            new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+          );
+        function frame() {
+          const [tick, x, y, a, ground] = el.dataset.state
+            .split(",")
+            .map(Number);
+          if (document.querySelector(".cs-over,.cs-veil") || !el.isConnected)
+            return;
+          if (ground && jumps < 7 && tick >= at) {
+            jumps++;
+            at = tick + 40;
+            queue = (
+              jumps === 7
+                ? taps
+                : jumps === 3 || (!miss && jumps === 5)
+                  ? [40]
+                  : []
+            ).map((t) => tick + t);
+            press();
+          } else if (queue.length && tick >= queue[0]) {
+            queue.shift();
+            press();
+          }
+          if (jumps === 7 && queue.length === 0) return;
+          requestAnimationFrame(frame);
         }
-        if (jumps === 6 && ground && tick > at) return;
         requestAnimationFrame(frame);
-      }
-      requestAnimationFrame(frame);
-    }, failGap);
+      },
+      { taps, miss },
+    );
   }
-  await course(true);
+  const result = async () => {
+    await p
+      .locator(".cs-result button.cs-primary:enabled")
+      .waitFor({ timeout: 30000 });
+    return (await saved()).pending;
+  };
+  await course([26, 54]);
+  const first = await result();
+  console.log("Level 1", first, await p.evaluate(() => window.meter));
+  assert.equal(first.zone, 7);
+  assert.equal(await p.evaluate(() => window.meter.wins), 2);
+  assert.ok(await p.evaluate(() => window.meter.peak < 1));
+  await p.screenshot({ path: "/tmp/level-one.jpg" });
+  const ranked = await fetch(url + "/cloudslice/board").then((r) => r.json());
+  assert.equal(ranked[0].score, first.result);
+  assert.equal(ranked[0].name, "Nova");
+  await p.reload();
+  assert.deepEqual(await result(), first);
+  await click("Claim & Continue");
+  const paid = await saved();
+  assert.equal(paid.level, 2);
+  assert.equal(paid.coins, first.result + first.coins);
+  assert.ok(paid.bonus);
+  await sleep(280);
+  await p.screenshot({ path: "/tmp/bonusstage.jpg" });
+  await course([30]);
+  const bonus = await result();
+  assert.ok(bonus.bonus);
+  await click("Claim & Continue");
+  const normal = await saved();
+  assert.equal(normal.level, 2);
+  assert.equal(normal.coins, paid.coins + bonus.result + bonus.coins);
+  assert.ok(!normal.bonus);
+  await course([], true);
   await p.locator(".cs-over").waitFor();
   assert.match(await p.locator(".cs-over").innerText(), /OFF THE EDGE/i);
-  console.log("gap death", await state());
-  await click("Play Again");
-  await course(false);
-  await settle(33);
-  assert.ok((await state())[5] > 12);
-  await p.screenshot({ path: "/tmp/tower.jpg" });
-  console.log("tower approach", await state());
-  await p.evaluate(() => {
-    const el = document.querySelector(".cs canvas");
-    const press = () =>
-      el.dispatchEvent(
-        new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
-      );
-    const start = Number(el.dataset.state.split(",")[0]);
-    press();
-    function more() {
-      const t = Number(el.dataset.state.split(",")[0]) - start;
-      if (t < 19) requestAnimationFrame(more);
-      else press();
-    }
-    requestAnimationFrame(more);
-  });
-  await p.waitForFunction(
-    () =>
-      document.querySelector(".cs canvas").dataset.state.split(",")[6] === "1",
-  );
-  const hit = await state();
-  assert.ok(hit[7] >= 3);
-  console.log("multiplier", hit);
-  await p.screenshot({ path: "/tmp/bonus.jpg" });
-  await click("Pause");
-  await click("Restart");
-  await p.mouse.click(500, 340);
-  await p.mouse.click(500, 340);
-  await click("Pause");
-  await click("Resume");
+  assert.deepEqual(await saved(), normal);
+  await click("Retry level 2");
+  await course([30]);
+  const second = await result();
+  console.log("bonus", bonus, "level 2", second);
+  assert.equal(second.result, second.base * 3);
+  assert.equal(await p.evaluate(() => window.meter.wins), 3);
   await p.setViewportSize({ width: 390, height: 844 });
-  await sleep(480);
-  await p.screenshot({ path: "/tmp/cst.jpg" });
-  await click("Pause");
-  await click("Back to Arcade");
-  await click("Play now — CloudSlice");
-  await p.locator(".cs-menu").waitFor();
-  await sleep(650);
-  await p.screenshot({ path: "/tmp/csmob.jpg" });
-  const persisted = await p.evaluate(() => Number(localStorage.sliceBest));
-  await p.evaluate(() => (localStorage.sliceCoins = "5"));
-  await p.reload();
+  await sleep(300);
+  await p.screenshot({ path: "/tmp/level-mobile.jpg" });
+  await click("Claim & Continue");
+  assert.equal((await saved()).level, 3);
+  await click("Back to menu");
   await click("Blades");
   await click("Next blade");
-  await click("Unlock · 5 coins");
+  await click("Unlock · 250 coins");
   await p.reload();
   await p.locator(".cs-menu").waitFor();
-  assert.deepEqual(
-    await p.evaluate(() => [
-      localStorage.sliceSkin,
-      localStorage.sliceOwned,
-      localStorage.sliceCoins,
-      Number(localStorage.sliceBest),
-      localStorage.sliceFX,
-    ]),
-    ["1", "3", "0", persisted, "on"],
+  assert.equal((await saved()).skin, 1);
+  assert.equal(
+    await p.evaluate(() => JSON.parse(localStorage.sliceMix).effects),
+    0.78,
   );
-  await click("Play");
+  await click("Play level 3");
+  await p.context().setOffline(true);
+  await sleep(350);
+  await p.evaluate(() => {
+    window.meter.peak = 0;
+  });
   await p.touchscreen.tap(180, 306);
-  await p.locator(".cs-tip").waitFor({ state: "hidden" });
-  await p.waitForFunction(
-    () =>
-      Number(document.querySelector(".cs canvas").dataset.state.split(",")[1]) >
-      1,
-  );
-  await p.touchscreen.tap(156, 352);
-  await p.waitForFunction(
-    () =>
-      Number(document.querySelector(".cs canvas").dataset.state.split(",")[2]) >
-      2.6,
-  );
-  console.log("touch second impulse", await state());
+  await sleep(160);
+  await p.touchscreen.tap(166, 306);
+  await sleep(430);
+  const audio = await p.evaluate(() => window.meter);
+  console.log("offline touch", audio);
+  assert.ok(audio.peak > 0 && audio.peak < 1);
+  await p.context().setOffline(false);
+  await click("Pause");
+  await click("Resume");
   await click("Pause");
   await click("Back to Arcade");
   await p.locator(".slice-tile").waitFor();
   assert.equal(await p.locator(".cs canvas").count(), 0);
-  assert.deepEqual(errors, []);
-  console.log(
-    "Production Chrome passed. Card, desktop, touch, Rush, score replay, shared board, restart, pause, shop, persistence, navigation.",
-    best,
+  assert.deepEqual(
+    errors.filter((m) => !m.includes("ERR_INTERNET_DISCONNECTED")),
+    [],
   );
+  console.log("Production CloudSlice passed");
 } finally {
   await b?.close();
   server.kill();

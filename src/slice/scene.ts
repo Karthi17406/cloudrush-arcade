@@ -106,14 +106,14 @@ export function scene(canvas: HTMLCanvasElement) {
     o.scale.set(w, h, d);
     return o;
   }
-  const labels = zoneLabels.map((text) => {
+  const labels = [...zoneLabels, "×5"].map((text) => {
     const c = document.createElement("canvas");
     c.width = 256;
     c.height = 128;
     const pen = c.getContext("2d")!;
     pen.textAlign = "center";
     pen.textBaseline = "middle";
-    pen.font = "900 85px Arial";
+    pen.font = text === "BONUS" ? "900 64px Arial" : "900 85px Arial";
     pen.fillStyle = "white";
     pen.fillText(text, 128, 68);
     const map = new T.CanvasTexture(c);
@@ -130,9 +130,9 @@ export function scene(canvas: HTMLCanvasElement) {
     for (let j = 0; j < 70; j++)
       emit({
         key: "box",
-        color: zoneColors[j % 6],
+        color: zoneColors[j % zoneLabels.length],
         x: i.x,
-        y: j < 30 ? ((j % 6) + 0.5) * BAND : i.y,
+        y: j < 30 ? ((j % zoneLabels.length) + 0.5) * BAND : i.y,
         z: 0,
         vx: Math.random() * 10 - 5,
         vy: Math.random() * 8,
@@ -178,6 +178,7 @@ export function scene(canvas: HTMLCanvasElement) {
               strawberry: 0xff2972,
               orange: 0xff8600,
               jelly: 0xad26ff,
+              wood: 0xe7a54b,
               chocolate: 0x8d3611,
               crystal: 0x00ccff,
               soap: 0x69efff,
@@ -232,7 +233,7 @@ export function scene(canvas: HTMLCanvasElement) {
     const x = s.x,
       portrait = camera.aspect < 0.95,
       rush = rushing(s);
-    fog.color.setHex(rush ? 0x679bff : 0xc1edff);
+    fog.color.setHex(s.bonus ? 0x4594ff : rush ? 0x679bff : 0xc1edff);
     sun.position.set(x - 4, 13, 5);
     sun.target.position.set(x + 4, 0, 0);
 
@@ -260,7 +261,7 @@ export function scene(canvas: HTMLCanvasElement) {
         X = j * 12;
       draw(
         "hill",
-        j % 2 ? 0x6fd656 : 0x38be88,
+        s.bonus ? (j % 2 ? 0x1371d9 : 0x24caff) : j % 2 ? 0x6fd656 : 0x38be88,
         X,
         -6,
         -14,
@@ -318,10 +319,19 @@ export function scene(canvas: HTMLCanvasElement) {
         len = p.to - p.from,
         width = p.narrow ? 1.58 : 3.15;
       const height = top + 4.7 + 0.62 * Math.sin(p.index * 3);
-      draw("cube", 0xffffff, mid, top - height / 2, 0, len, height, width);
       draw(
         "cube",
-        rush ? 0x0760ff : 0x149cdf,
+        s.bonus ? 0xbdeaff : 0xffffff,
+        mid,
+        top - height / 2,
+        0,
+        len,
+        height,
+        width,
+      );
+      draw(
+        "cube",
+        s.bonus ? 0xffc829 : rush ? 0x0760ff : 0x149cdf,
         mid,
         top - 0.23,
         0,
@@ -344,18 +354,19 @@ export function scene(canvas: HTMLCanvasElement) {
           draw("cube", 0x1ba8ff, p.from + 0.23, top + 0.005, z, 0.1, 0.01, 0.5);
       if (p.tower && p.tower.zone === -1 && p.tower.x > x - 1) {
         const tx = p.tower.x;
-        for (let j = 0; j < 6; j++) {
-          const h = j === 5 ? TOWER_HEIGHT - 5 * BAND : BAND,
+        for (let j = 0; j < zoneLabels.length; j++) {
+          const h =
+              j === zoneLabels.length - 1 ? TOWER_HEIGHT - j * BAND : BAND,
             y = top + j * BAND + h / 2;
           draw("box", zoneColors[j], tx + 0.26, y, 0, 0.52, h, 2.2);
-          const l = labels[j];
+          const l = labels[s.bonus && j === 7 ? 8 : j];
           l.visible = true;
           l.position.set(tx - 0.03, y, 0);
         }
       }
       for (const h of p.hazards) {
         const { x: X, w, kind } = h,
-          red = 0xff1739;
+          red = 0xff1561;
         if (
           kind === "spikes" ||
           kind === "block" ||

@@ -14,11 +14,10 @@ export function sliceBoard(app, db) {
   const sessions = new Map();
   app.get("/cloudslice/board", (_, res) => res.json(top.all()));
   app.post("/cloudslice/start", (req, res) => {
-    const { seed, name } = req.body || {};
+    const { level, name } = req.body || {};
     if (
-      !Number.isSafeInteger(seed) ||
-      seed < 0 ||
-      seed > 2147483647 ||
+      !Number.isSafeInteger(level) ||
+      level < 1 ||
       typeof name !== "string" ||
       !name.trim() ||
       name.length > 14
@@ -29,7 +28,7 @@ export function sliceBoard(app, db) {
       if (now - s.last > 3600000) sessions.delete(key);
     if (sessions.size >= 2048) return res.sendStatus(503);
     const id = randomUUID();
-    sessions.set(id, { run: createRun(seed), name: name.trim(), last: now });
+    sessions.set(id, { run: createRun(level), name: name.trim(), last: now });
     res.json({ id });
   });
   app.post("/cloudslice/abandon", (req, res) => {
@@ -51,16 +50,18 @@ export function sliceBoard(app, db) {
         return res.sendStatus(400);
       const { run, name } = session;
       for (const input of req.body) {
-        if (run.dead || input > 1) {
+        if (run.dead || run.receipt || input > 1) {
           sessions.delete(id);
           return res.sendStatus(422);
         }
         step(run, !!input);
       }
       session.last = Date.now();
-      if (!run.dead && finish !== "1") return res.json({ tick: run.tick });
+      if (!run.dead && !run.receipt && finish !== "1")
+        return res.json({ tick: run.tick });
       sessions.delete(id);
-      if (!run.dead) return res.sendStatus(422);
+      if (run.dead) return res.json({ failed: true });
+      if (!run.receipt) return res.sendStatus(422);
       add.run(id, name, run.score);
       res.status(201).json({ ...rank.get(run.score), score: run.score });
     },

@@ -260,3 +260,120 @@
   outline: 3px solid #70efff;
   outline-offset: 2px;
 }
+.cs-bonus {
+  background: linear-gradient(#0845b1, #42bcff 60%, #ffe07c);
+}
+.cs-bonus .cs-hud {
+  color: #ffe077;
+}
+.cs-veil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #072d76ac;
+  backdrop-filter: blur(3px);
+  animation: cs-show 0.24s ease-out;
+}
+.cs-result {
+  display: grid;
+  gap: 10px;
+  width: min(365px, 91vw);
+  padding: 22px 25px;
+  background: #092857f5;
+  border: 1px solid #60d9ff91;
+  border-radius: 24px;
+  box-shadow: 0 20px 80px #05235370;
+  text-align: center;
+  font: 800 15px Nunito;
+  max-height: 94dvh;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.cs-result > svg {
+  margin: auto;
+  color: #ffdf68;
+}
+.cs-result h2 {
+  margin: 0;
+  color: white;
+  font: 800 clamp(26px, 6vw, 34px)/1 var(--title);
+  transform: skew(-5deg);
+}
+.cs-target,
+.cs-payout {
+  font: 900 13px Nunito;
+  color: #83eaff;
+  letter-spacing: 0.06em;
+}
+.cs-payout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #ffdf68;
+}
+.cs-amount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.cs-amount strong {
+  font: 800 28px/1 var(--title);
+}
+.cs-total {
+  padding: 11px 0;
+  border-block: 1px solid #ffffff42;
+  color: #ffe27d;
+}
+.cs-total strong {
+  font-size: 41px;
+}
+.cs-mix {
+  position: absolute;
+  right: 0;
+  top: 110%;
+  display: grid;
+  gap: 15px;
+  width: min(280px, 90vw);
+  max-height: calc(100dvh - 82px);
+  overflow: auto;
+  touch-action: pan-y;
+  background: #09294d;
+  padding: 20px;
+  border-radius: 15px;
+  box-shadow: 0 8px 38px #09274f77;
+}
+.cs-mix label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 15px;
+  text-transform: capitalize;
+}
+.cs-mix label > * {
+  max-width: 100%;
+}
+.cs-mix input {
+  grid-column: span 2;
+  accent-color: #4edfff;
+  width: 100%;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+}
+@media (max-height: 600px) {
+  .cs-result {
+    gap: 5px;
+    padding: 12px 20px;
+  }
+  .cs-result > svg {
+    display: none;
+  }
+  .cs-mix {
+    gap: 4px;
+  }
+}

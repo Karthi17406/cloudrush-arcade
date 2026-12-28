@@ -19,7 +19,7 @@ export function upload(
   let queue = fetch("/cloudslice/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, seed: run.initialSeed }),
+    body: JSON.stringify({ name, level: run.level }),
     signal,
   })
     .then(async (res) => {
@@ -34,7 +34,7 @@ export function upload(
     push(tap: number) {
       if (failed || done) return;
       buffer.push(tap);
-      if (!run.dead && buffer.length < 600) return;
+      if (!run.dead && !run.receipt && buffer.length < 600) return;
       if (pending >= 4) {
         fail();
         controller.abort();
@@ -42,7 +42,7 @@ export function upload(
       }
       const body = new Int8Array(buffer),
         offset = at,
-        finish = !!run.dead;
+        finish = !!(run.dead || run.receipt);
       at += body.length;
       pending++;
       buffer.length = 0;
@@ -65,7 +65,8 @@ export function upload(
             },
           );
           if (!res.ok) throw Error();
-          if (finish && !detached) report("Rank #" + (await res.json()).rank);
+          if (finish && run.receipt && !detached)
+            report("Rank #" + (await res.json()).rank);
           return id;
         })
         .catch(() => {

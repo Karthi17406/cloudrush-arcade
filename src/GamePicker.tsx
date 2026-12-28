@@ -304,7 +304,7 @@ export function GamePicker({
               <span>
                 <User /> Solo
               </span>
-              <span>∞ Endless</span>
+              <span>∞ Levels</span>
               <span>
                 <Award /> Ranked
               </span>
