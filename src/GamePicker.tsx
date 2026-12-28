@@ -291,6 +291,38 @@ export function GamePicker({
             </button>
           </div>
         </div>
+        <div className="game-tile slice-tile">
+          <div className="game-preview">
+            <img
+              src="/cloudslice.jpg"
+              alt="Cloud Blade flipping over fruit in the sky"
+            />
+          </div>
+          <div className="game-info">
+            <h3>CloudSlice</h3>
+            <div className="game-subtitle">Slice, Flip &amp; Survive</div>
+            <p>Flip over traps, slice fruit and unleash Cloud Rush.</p>
+            <div className="game-tags">
+              <span>
+                <User /> Solo
+              </span>
+              <span>∞ Survival</span>
+              <span>
+                <Award /> Ranked
+              </span>
+            </div>
+            <button
+              className="launch-game"
+              onClick={() => {
+                location.hash = "cloudslice";
+              }}
+              aria-label="Play now — CloudSlice"
+            >
+              <Play size={18} fill="currentColor" />
+              Play now
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
