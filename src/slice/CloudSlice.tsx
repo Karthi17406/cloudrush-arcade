@@ -4,13 +4,13 @@ import {
   Play,
   Pause,
   Trophy,
-  Music,
   Volume2,
   VolumeX,
   Coins,
 } from "lucide-react";
 import {
   createRun,
+  zoneLabels,
   step,
   multiplier,
   rushing,
@@ -36,7 +36,7 @@ export default function CloudSlice() {
     coins: Number(localStorage.sliceCoins) || 0,
     best: Number(localStorage.sliceBest) || 0,
     fx: sound(),
-    tap: false,
+    tap: 0,
     rank: "",
     name: localStorage.sliceName || "",
     board: [] as { name: string; score: number }[],
@@ -51,7 +51,7 @@ export default function CloudSlice() {
   function start() {
     g.upload?.close();
     g.upload = null;
-    g.tap = false;
+    g.tap = 0;
     g.rank = "";
     pop.current?.replaceChildren();
     g.s = createRun(Math.floor(Math.random() * 2147483647));
@@ -67,7 +67,7 @@ export default function CloudSlice() {
       });
       mode("play");
     }
-    if (g.mode === "play") g.tap = true;
+    if (g.mode === "play") g.tap++;
   }
   function pause() {
     if (g.mode === "ready") return mode("menu");
@@ -114,7 +114,11 @@ export default function CloudSlice() {
         const previousTick = s.tick;
         debt += dt;
         s.cue = (cue, i, pts) => {
-          g.fx.cue(cue, i);
+          if (cue === "slice" && i) g.fx.cut(i, s.combo);
+          if (cue === "tower" && i) {
+            view.burst(i);
+            flash("CLOUD " + zoneLabels[s.lastZone] + "  ·  +" + pts, true);
+          }
           if (i && (cue === "slice" || cue === "coin")) {
             view.cut(i);
             flash(pts ? "+" + pts : "+1 COIN");
@@ -134,13 +138,12 @@ export default function CloudSlice() {
           if (cue === "rush") flash("CLOUD COMBO!", true);
         };
         while (debt >= 1 / RATE && !s.dead) {
-          const tap = g.tap;
-          g.tap = false;
+          const tap = g.tap > 0;
+          if (tap) g.tap--;
           step(s, tap);
           g.upload?.push(+tap);
           debt -= 1 / RATE;
         }
-        g.fx.update(rushing(s));
         if (s.score > g.best) {
           g.best = s.score;
           localStorage.sliceBest = g.best;
@@ -153,6 +156,20 @@ export default function CloudSlice() {
         }
         if (Math.floor(previousTick / 4) !== Math.floor(s.tick / 4)) refresh();
       } else debt = 0;
+      if (canvas.current) {
+        canvas.current.dataset.state = [
+          s.tick,
+          s.x.toFixed(3),
+          s.y.toFixed(3),
+          s.angle.toFixed(3),
+          Number(s.grounded),
+          s.sliced,
+          s.courses,
+          s.lastZone,
+          s.score,
+          s.dead,
+        ].join(",");
+      }
       if (dirty || !["pause", "over", "board"].includes(g.mode)) {
         view.render(
           s,
@@ -240,27 +257,16 @@ export default function CloudSlice() {
             if (g.mode !== "pause") fx.unlock();
             fx.effects = !fx.effects;
             localStorage.sliceFX = fx.effects ? "on" : "off";
-            fx.cue("coin");
             refresh();
           }}
         >
           {fx.effects ? <Volume2 /> : <VolumeX />}
         </button>
-        <button
-          aria-label="Music"
-          aria-pressed={fx.music}
-          onClick={() => {
-            fx.music = !fx.music;
-            localStorage.sliceMusic = fx.music ? "on" : "off";
-            refresh();
-          }}
-        >
-          <Music />
-        </button>
       </div>
       {live ? (
         <>
           <div className="cs-hud">
+            COURSE {s.courses + 1}
             <strong>{s.score.toLocaleString()}</strong> BEST {g.best} · ×
             {multiplier(s.combo)}
             <div className="cs-meter">

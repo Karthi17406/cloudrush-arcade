@@ -3,13 +3,15 @@ import { blade, fruit, box, island, mountain } from "./art";
 import {
   type Run,
   type Item,
-  topAt,
+  TOWER_HEIGHT,
   rushing,
   swing,
   lift,
   GATE,
   LASER,
-  RATE,
+  BAND,
+  zoneLabels,
+  zoneColors,
 } from "./engine";
 type Fragment = {
   key: string;
@@ -104,6 +106,42 @@ export function scene(canvas: HTMLCanvasElement) {
     o.scale.set(w, h, d);
     return o;
   }
+  const labels = zoneLabels.map((text) => {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 128;
+    const pen = c.getContext("2d")!;
+    pen.textAlign = "center";
+    pen.textBaseline = "middle";
+    pen.font = "900 85px Arial";
+    pen.fillStyle = "white";
+    pen.fillText(text, 128, 68);
+    const map = new T.CanvasTexture(c);
+    const o = new T.Mesh(
+      new T.PlaneGeometry(1.85, 0.94),
+      new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    );
+    o.rotation.y = -Math.PI / 2;
+    world.add(o);
+    return o;
+  });
+  const path: T.Vector3[] = [];
+  function burst(i: Item) {
+    for (let j = 0; j < 70; j++)
+      emit({
+        key: "box",
+        color: zoneColors[j % 6],
+        x: i.x,
+        y: j < 30 ? ((j % 6) + 0.5) * BAND : i.y,
+        z: 0,
+        vx: Math.random() * 10 - 5,
+        vy: Math.random() * 8,
+        vz: Math.random() * 10 - 5,
+        life: 1.1,
+        size: j < 30 ? 0.28 : 0.11,
+        spin: Math.random() * 16 - 8,
+      });
+  }
   const bits: Fragment[] = [];
   function emit(b: Fragment) {
     if (bits.length >= 120) bits.shift();
@@ -181,6 +219,7 @@ export function scene(canvas: HTMLCanvasElement) {
   function render(s: Run, dt: number, intro: boolean, skin: number) {
     if (run !== s) {
       bits.length = 0;
+      path.length = 0;
       follow = 0;
       run = s;
     }
@@ -196,16 +235,25 @@ export function scene(canvas: HTMLCanvasElement) {
     fog.color.setHex(rush ? 0x679bff : 0xc1edff);
     sun.position.set(x - 4, 13, 5);
     sun.target.position.set(x + 4, 0, 0);
-    follow += ((s.y - 0.45) * 0.56 - follow) * (1 - Math.exp(-dt * 6));
-    const aim = portrait ? (intro ? 0.55 : 2.55) : 3.35;
-    camera.position.set(
-      x + (portrait ? -8 : -3.7),
-      follow + (portrait ? 5.4 : 4.15),
-      portrait ? 5.4 : 9.2,
-    );
-    camera.fov = portrait ? 52 : 39;
+
+    follow += ((s.y - 0.45) * 0.55 - follow) * (1 - Math.exp(-dt * 9));
+    const aim = portrait ? (intro ? 0.55 : 2.65) : 3.18;
+    const back = portrait ? 8.25 : 3.1;
+    const distance = portrait ? 5.15 : 9.5;
+    camera.position.set(x - back, follow + (portrait ? 5.1 : 4.65), distance);
+    // Open the frame slightly on approach, keyed only to horizontal position.
+    const tower = s.sections.find(
+      (p) => p.tower && Math.abs(p.tower.x - x) < 13,
+    )?.tower;
+    const approach = tower
+      ? T.MathUtils.smoothstep(tower.x - x, -4, 3) *
+        (1 - T.MathUtils.smoothstep(tower.x - x, 6, 13))
+      : 0;
+    camera.fov = portrait ? 49 : 36 + approach * 7;
     camera.updateProjectionMatrix();
-    camera.lookAt(x + aim, follow + 1.06, 0);
+    camera.lookAt(x + aim, follow + 1.42 + approach * 1.1, 0);
+    for (const label of labels) label.visible = false;
+    canvas.dataset.camera = camera.position.x.toFixed(3);
     // Tile the landscape independently from the course.
     for (let k = -1; k < 7; k++) {
       const j = Math.floor(x / 12) + k,
@@ -214,8 +262,8 @@ export function scene(canvas: HTMLCanvasElement) {
         "hill",
         j % 2 ? 0x6fd656 : 0x38be88,
         X,
-        -9,
-        -15,
+        -6,
+        -14,
         26,
         15 + 4 * Math.sin(j * 3),
         19,
@@ -227,7 +275,7 @@ export function scene(canvas: HTMLCanvasElement) {
           "mountain",
           0,
           X,
-          -6.5,
+          -8,
           -31,
           1,
           0.98 + 0.22 * Math.cos(j),
@@ -239,7 +287,7 @@ export function scene(canvas: HTMLCanvasElement) {
         "island",
         0,
         X + 3,
-        -4 + 1.3 * Math.sin(j + now * 0.5),
+        -2.35 + 0.36 * Math.sin(j + now * 0.5),
         -7 - 2 * Math.cos(j),
         0.71,
         0.78,
@@ -264,48 +312,57 @@ export function scene(canvas: HTMLCanvasElement) {
         );
     }
     for (const p of s.sections) {
-      const top = topAt(p, s.tick),
+      if (p.from > x + 23 || p.to < x - 7) continue;
+      const top = p.top,
         mid = (p.from + p.to) / 2,
         len = p.to - p.from,
         width = p.narrow ? 1.58 : 3.15;
-      draw("cube", 0xffffff, mid, top - 0.23, 0, len, 0.46, width);
+      const height = top + 4.7 + 0.62 * Math.sin(p.index * 3);
+      draw("cube", 0xffffff, mid, top - height / 2, 0, len, height, width);
       draw(
         "cube",
-        rush ? 0x0760ff : 0x1fb8ee,
+        rush ? 0x0760ff : 0x149cdf,
         mid,
-        top - 0.55,
+        top - 0.23,
         0,
-        len,
-        0.19,
-        width - 0.04,
+        len + 0.012,
+        0.105,
+        width + 0.012,
       );
-      draw("cube", 0x365899, mid, top - 0.8, 0, len - 0.2, 0.35, width - 0.28);
-      for (const z of [-1, 1])
-        draw(
-          "cube",
-          0x96e9ff,
-          mid,
-          top + 0.002,
-          z * (width / 2 - 0.1),
-          len,
-          0.004,
-          0.08,
-        );
-      if (p.index > 0)
-        for (const z of [-1, 1])
-          draw(
-            "cube",
-            0xffba00,
-            p.to - 0.23,
-            top + 0.006,
-            z * width * 0.31,
-            0.39,
-            0.012,
-            width * 0.29,
-          );
+      draw(
+        "cube",
+        0x385589,
+        mid,
+        top - height,
+        0,
+        len - 0.09,
+        0.23,
+        width - 0.09,
+      );
+      if (p.second)
+        for (const z of [-0.42, 0.42])
+          draw("cube", 0x1ba8ff, p.from + 0.23, top + 0.005, z, 0.1, 0.01, 0.5);
+      if (p.tower && p.tower.zone === -1 && p.tower.x > x - 1) {
+        const tx = p.tower.x;
+        for (let j = 0; j < 6; j++) {
+          const h = j === 5 ? TOWER_HEIGHT - 5 * BAND : BAND,
+            y = top + j * BAND + h / 2;
+          draw("box", zoneColors[j], tx + 0.26, y, 0, 0.52, h, 2.2);
+          const l = labels[j];
+          l.visible = true;
+          l.position.set(tx - 0.03, y, 0);
+        }
+      }
       for (const h of p.hazards) {
         const { x: X, w, kind } = h,
           red = 0xff1739;
+        if (
+          kind === "spikes" ||
+          kind === "block" ||
+          kind === "rotor" ||
+          kind === "barrier"
+        )
+          draw("cube", 0x324566, X, top - 1.75, 0, w, 3.5, 1.95);
         if (kind === "spikes") {
           const n = Math.ceil(w / 0.43);
           for (let j = 0; j < n; j++)
@@ -368,7 +425,7 @@ export function scene(canvas: HTMLCanvasElement) {
     // A contact ellipse anchors the tip even at low shadow resolution.
     const ground = s.sections.find((p) => x >= p.from && x < p.to);
     if (ground && !intro) {
-      const floor = topAt(ground, s.tick);
+      const floor = ground.top;
       const shade = draw(
         "orb",
         0x6d9abd,
@@ -400,7 +457,34 @@ export function scene(canvas: HTMLCanvasElement) {
     if (intro) bladeMesh.rotation.y = -0.42 + 0.25 * Math.sin(now);
     knifeMat.emissiveIntensity = rush ? 0.92 : 0;
     bladeMesh.material = knifeMat;
-    if (rush && dt)
+    if (!intro && !s.grounded && !s.blocked) {
+      path.unshift(
+        new T.Vector3(
+          x + 0.76 * Math.cos(s.angle),
+          s.y + 0.76 * Math.sin(s.angle),
+          0,
+        ),
+      );
+      if (path.length > 12) path.pop();
+    } else path.length = 0;
+    for (let j = 1; j < path.length; j++) {
+      const a = path[j - 1],
+        b = path[j],
+        r = 0.055 * (1 - j / 13);
+      draw(
+        "cube",
+        rush ? 0x12dfff : 0xe6fcff,
+        (a.x + b.x) / 2,
+        (a.y + b.y) / 2,
+        0,
+        a.distanceTo(b) + 0.012,
+        r,
+        r,
+        Math.atan2(a.y - b.y, a.x - b.x),
+        false,
+      );
+    }
+    if (rush && dt && !s.grounded)
       for (let j = 0; j < 2; j++)
         emit({
           key: "orb",
@@ -447,8 +531,14 @@ export function scene(canvas: HTMLCanvasElement) {
   return {
     render,
     cut,
+    burst,
     dispose() {
       observer.disconnect();
+      for (const l of labels) {
+        l.geometry.dispose();
+        l.material.map?.dispose();
+        l.material.dispose();
+      }
       geo.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
       knifeMat.dispose();

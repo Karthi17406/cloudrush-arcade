@@ -412,25 +412,26 @@ export function island() {
 export function mountain() {
   const b = new Batch();
   for (const j of [-1, 0, 1]) {
+    const height = 20 + Math.cos(j * 2 + 1) * 4;
     b.add(
-      new T.ConeGeometry(0.5, 1, 9),
-      0x698bcb,
-      j * 8,
-      -1 + j * 1.55,
+      new T.CapsuleGeometry(0.5, 0.54, 8, 22),
+      0x669aba,
+      j * 11,
+      -2,
       0,
-      24,
-      23,
-      26,
+      13,
+      height * 0.74,
+      13,
     );
     b.add(
-      new T.ConeGeometry(0.5, 1, 9),
-      0xf3faff,
-      j * 8,
-      7.15 + j * 1.55,
+      ball(),
+      0xe5f9ff,
+      j * 11,
+      height * 0.46 - 2,
       0,
-      7.3,
-      6.85,
-      8,
+      12.6,
+      height * 0.31,
+      12.6,
     );
   }
   return b.bake();

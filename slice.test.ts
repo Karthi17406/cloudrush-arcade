@@ -1,7 +1,6 @@
 import { test, expect } from "vitest";
 import {
   createRun,
-  plan,
   step,
   RATE,
   RUSH_TICKS,
@@ -9,8 +8,6 @@ import {
   multiplier,
   normals,
   rares,
-  generate,
-  level,
   touches,
   REST,
   type Item,
@@ -35,27 +32,9 @@ function target(s: Run, tier: Item["tier"] = "normal", offset = 0.22) {
   s.sections[0].items.push(i);
   return i;
 }
-test("takeoff, midair impulse, landing and reset", () => {
-  const s = createRun(7);
-  step(s, true);
-  for (let i = 0; i < 33; i++) step(s, false);
-  expect(s.angle).toBeLessThan(REST);
-  expect(s.y).toBeGreaterThan(2);
-  step(s, true);
-  expect(s.vy).toBeGreaterThan(10);
-  for (let i = 0; i < 200; i++) step(s, false);
-  expect(s.grounded).toBe(true);
-  expect(createRun(7)).toMatchObject({
-    sliced: 0,
-    score: 0,
-    combo: 0,
-    energy: 0,
-    dead: "",
-    tick: 0,
-  });
-});
 test("handle cannot cut, edge scores once, missed fruit breaks streak", () => {
   const s = clear();
+  step(s, true);
   target(s, "normal", -0.58);
   step(s, false);
   expect(s.score).toBe(0);
@@ -70,6 +49,9 @@ test("handle cannot cut, edge scores once, missed fruit breaks streak", () => {
 });
 test("multipliers and exact five second rush with bonus clouds", () => {
   const s = clear();
+  s.grounded = false;
+  s.vx = 6;
+  s.vy = 6;
   for (let i = 1; i <= 20; i++) {
     const prev = s.score;
     target(s);
@@ -117,6 +99,7 @@ test("all hazards have active contact zones and death freezes a run", () => {
     expect(s.tick).toBe(1);
   }
   const s = clear();
+  s.grounded = false;
   s.sections[0].to = 0;
   s.sections.push({ ...s.sections[0], from: 30, to: 300 });
   for (let k = 0; k < 150; k++) step(s, false);
@@ -134,45 +117,110 @@ test("each model splits into complementary, nonempty halves", () => {
       g.dispose();
     }
 });
-test("opening flip reliably cuts all thirteen introductory items", () => {
-  const s = createRun(81);
-  for (let t = 0; t < 450; t++) step(s, t === 0);
-  expect(s.sliced).toBe(13);
-  expect(s.score).toBe(660);
-  expect(rushing(s)).toBe(true);
-});
-test("endless high route stays reachable across generated courses with bounded section count", () => {
-  for (let seed = 0; seed < 6; seed++) {
-    const s = createRun(seed);
-    for (let t = 0; t < RATE * 180; t++) {
-      step(s, t % 24 === 0);
-      if (s.dead || s.sections.length > 12)
-        throw Error(JSON.stringify([seed, t, s.dead, s.sections.length]));
-    }
-    expect(s.x).toBeGreaterThan(1300);
-  }
-  const source = { seed: 47 };
-  let p = generate(source, 0);
-  for (let i = 1; i < 3000; i++) {
-    const prev = p;
-    p = generate(source, level(prev.to, 15000), prev);
-    expect(p.from).toBeGreaterThanOrEqual(prev.to);
-    expect(p.speed).toBeLessThanOrEqual(11.4);
-  }
-});
-
-test("a low route can combine scoring, jumps and platform landings", () => {
+function jump(s: Run, second = 0, third = 0) {
+  let t = 0;
+  do {
+    step(s, t === 0 || t === second || t === third);
+    if (++t > 300) throw Error("Flight failed to settle");
+  } while (!s.dead && !s.grounded);
+}
+test("idle never launches or slices, including after a landing", () => {
   const s = createRun(7);
-  let landings = 0;
-  s.cue = (cue) => {
-    if (cue === "land") landings++;
-  };
-  for (let i = 0; i < 360; i++) {
-    const path = plan(s, 1.5, 12);
-    if (!path) throw Error("No route at " + s.x);
-    for (let j = 0; j < 12; j++) step(s, j === 0 && (i === 0 || path[0]));
+  target(s);
+  for (let t = 0; t < RATE * 30; t++) step(s, false);
+  expect(s).toMatchObject({
+    x: 0,
+    vx: 0,
+    vy: 0,
+    angle: REST,
+    score: 0,
+    sliced: 0,
+  });
+  jump(s);
+  expect(s.sliced).toBeGreaterThan(0);
+  const { score, x } = s;
+  for (let t = 0; t < RATE * 30; t++) step(s, false);
+  expect(s).toMatchObject({
+    x,
+    score,
+    angle: REST,
+    vx: 0,
+    vy: 0,
+    grounded: true,
+  });
+  expect(createRun(7)).toMatchObject({
+    score: 0,
+    combo: 0,
+    energy: 0,
+    tick: 0,
+    courses: 0,
+  });
+});
+test("one impulse gives a full flip, another press gives fresh height", () => {
+  const s = clear();
+  let angle = REST;
+  step(s, true);
+  while (!s.grounded) {
+    angle = Math.min(angle, s.angle);
+    step(s, false);
   }
-  expect(s.dead).toBe("");
-  expect(s.sliced).toBeGreaterThan(40);
-  expect(landings).toBeGreaterThan(4);
+  expect(angle).toBeLessThan(REST - 6);
+  const initial = s.x;
+  step(s, true);
+  for (let t = 0; t < 45; t++) step(s, false);
+  expect(s.vy).toBeLessThan(1);
+  step(s, true);
+  expect(s.vy).toBeGreaterThan(10);
+  while (!s.grounded) step(s, false);
+  expect(s.x - initial).toBeGreaterThan(initial);
+});
+test("all six physical bands award only their own section reward once", () => {
+  for (const [zone, taps] of [
+    [0, [0]],
+    [1, [3]],
+    [2, [9]],
+    [3, [18]],
+    [4, [48]],
+    [5, [12, 48]],
+  ] as const) {
+    const s = createRun(7);
+    for (let k = 1; k <= 6; k++)
+      jump(s, s.sections.find((p) => p.index === k)!.second);
+    s.rush = 0;
+    s.score = 240;
+    s.sectionStart = 40;
+    s.sections.forEach((p) => (p.items = []));
+    jump(s, taps[0], taps[1]);
+    expect(s.lastZone).toBe(zone);
+    expect(s.courses).toBe(1);
+    for (let t = 0; t < 60; t++) step(s, false);
+    expect(s.score).toBe(240 + [10, 25, 50, 200, 400, 800][zone]);
+  }
+});
+test("missing the second impulse hits spikes or falls through a gap", () => {
+  for (const fail of [3, 5]) {
+    const s = createRun(7);
+    for (let j = 1; j <= fail; j++)
+      jump(s, j === fail ? 0 : s.sections.find((p) => p.index === j)!.second);
+    expect(s.dead).toBe(fail === 3 ? "hit" : "fall");
+  }
+});
+test("seeded courses remain traversable with bounded active platforms", () => {
+  const kinds = new Set();
+  for (let seed = 0; seed < 16; seed++) {
+    const s = createRun(seed);
+    for (let j = 1; j <= 140; j++) {
+      const pad = s.sections.find((p) => p.index === j)!;
+      for (const h of pad.hazards) kinds.add(h.kind);
+      jump(s, pad.second);
+      if (
+        s.dead ||
+        s.sections.length > 18 ||
+        Math.abs(s.x - pad.anchor) > 0.001
+      )
+        throw Error(JSON.stringify([seed, j, s.x, pad.anchor, s.dead]));
+    }
+    expect(s.courses).toBe(20);
+  }
+  expect(kinds.size).toBe(4);
 });

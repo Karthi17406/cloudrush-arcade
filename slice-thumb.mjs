@@ -16,13 +16,14 @@ try {
     document.body.append(canvas);
     const v = scene(canvas),
       s = createRun(9);
-    const items = s.sections[0].items;
-    items.splice(0, 2);
-    items.forEach((i, n) => {
-      i.x = 2.9 + n * 1.45;
-      i.y = 0.5;
-    });
-    const melon = { ...items[0], kind: "watermelon", x: 1.45, y: 1.32 };
+    const melon = {
+      ...s.sections[1].items[0],
+      kind: "watermelon",
+      tier: "normal",
+      x: 1.14,
+      y: 1.26,
+    };
+    s.sections[1].items.shift();
     v.render(s, 0, true, 0);
     v.cut(melon);
     for (let j = 0; j < 9; j++) v.render(s, 0.032, true, 0);
