@@ -25,6 +25,12 @@ import {
   type Mode,
   type Run,
 } from "./engine";
+import type { Listener } from "../platform/lifecycle";
+import {
+  challengeConfig,
+  initializeChallenge,
+  type CloudfallMetrics,
+} from "./adapter";
 import { arcadePoints } from "./points";
 import "./cloudfall.css";
 
@@ -40,6 +46,12 @@ const profile = (name: string, mode: Mode) => "cloudfall:" + mode + ":" + name;
 function best(name: string, mode: Mode) {
   return Number(localStorage.getItem(profile(name, mode)) || 0);
 }
+// Casual replay identifiers only. Also works over plain HTTP on a LAN.
+function attemptId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
 function controller() {
   return {
     page: "menu" as Page,
@@ -54,7 +66,8 @@ function controller() {
     name: "",
     sound: effects(),
     volume: 0,
-    id: 0,
+    challenge: null as ReturnType<typeof initializeChallenge> | null,
+    upload: null as AbortController | null,
     clock: 0,
     auto: false,
     idle: performance.now(),
@@ -107,7 +120,12 @@ function Scores() {
     </>
   );
 }
-export default function Cloudfall({ back }: { back: () => void }) {
+type Props = {
+  back: () => void;
+  playerId?: string;
+  onChallengeEvent?: Listener<CloudfallMetrics>;
+};
+export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
   const [c] = useState(controller),
     canvas = useRef<HTMLCanvasElement>(null),
     audio = useRef<HTMLAudioElement>(null);
@@ -137,6 +155,13 @@ export default function Cloudfall({ back }: { back: () => void }) {
   function surfaceTop() {
     canvas.current?.parentElement?.scrollTo(0, 0);
   }
+  function releaseAttempt() {
+    c.challenge?.dispose();
+    c.challenge = null;
+    c.upload?.abort();
+    c.upload = null;
+    c.inputs = [];
+  }
   function begin(mode: Mode) {
     c.sound.unlock();
     const guest = name.trim() || "Guest";
@@ -145,16 +170,31 @@ export default function Cloudfall({ back }: { back: () => void }) {
       set({ name: guest });
       localStorage.name = guest;
     }
-    c.id++;
+    const retry =
+      mode === "challenge" ? c.challenge?.restart(attemptId()) : null;
+    releaseAttempt();
     c.retire = false;
-    c.inputs = [];
     c.lastCue = "";
     c.points = 0;
     c.auto = false;
-    c.run = createRun(
-      mode,
-      mode === "endless" ? Math.floor(Math.random() * 2147483647) : SEED,
-    );
+    if (mode === "challenge") {
+      c.challenge =
+        retry ??
+        initializeChallenge(
+          challengeConfig({
+            playerId,
+            sessionId: attemptId(),
+            attemptId: attemptId(),
+          }),
+          onChallengeEvent,
+        );
+    }
+    c.run =
+      c.challenge?.run ??
+      createRun(
+        mode,
+        mode === "endless" ? Math.floor(Math.random() * 2147483647) : SEED,
+      );
     c.origin = performance.now() + 3000;
     c.clock = 4;
     place("");
@@ -208,6 +248,7 @@ export default function Cloudfall({ back }: { back: () => void }) {
       last = performance.now(),
       rendered = 0;
     function finish(s: Run, now: number) {
+      if (c.page !== "run") return;
       c.finishAt = now;
       go("ending");
       const key = profile(c.name, s.mode),
@@ -230,30 +271,29 @@ export default function Cloudfall({ back }: { back: () => void }) {
         JSON.stringify([...new Set([...prior, ...achievements])]),
       );
       if (s.mode === "practice") return;
-      const id = c.id;
+      const upload = (c.upload = new AbortController());
       const params = new URLSearchParams({
         mode: s.mode,
         name: c.name,
         seed: String(s.seed),
-        id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
+        id: c.challenge?.result?.config.attemptId ?? attemptId(),
       });
       place("Submitting…");
       fetch("/cloudfall/run?" + params, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
-        body: new Int8Array(c.inputs),
-        signal: abort.signal,
+        body: c.challenge?.replayInputs() ?? new Int8Array(c.inputs),
+        signal: upload.signal,
       })
         .then(async (r) => {
           if (!r.ok) throw Error();
           return r.json();
         })
         .then((data) => {
-          if (c.id === id) place("Rank #" + data.rank);
+          if (!upload.signal.aborted) place("Rank #" + data.rank);
         })
         .catch(() => {
-          if (!abort.signal.aborted && c.id === id)
-            place("Local only · rank unavailable");
+          if (!upload.signal.aborted) place("Local only · rank unavailable");
         });
     }
     function draw(now: number) {
@@ -289,7 +329,10 @@ export default function Cloudfall({ back }: { back: () => void }) {
           c.clock = n;
           c.sound.play("tick", c.volume);
         }
-        if (!n) go("run");
+        if (!n) {
+          c.challenge?.start();
+          go("run");
+        }
       }
       const s = c.run;
       if (c.page === "run") {
@@ -331,10 +374,13 @@ export default function Cloudfall({ back }: { back: () => void }) {
                   -127,
                   Math.min(127, drag + 63 * (Number(right) - Number(left))),
                 );
-          if (s.mode !== "practice") c.inputs.push(turn);
-          step(s, turn);
+          if (c.challenge) c.challenge.advance(turn);
+          else {
+            if (s.mode === "endless") c.inputs.push(turn);
+            step(s, turn);
+          }
         }
-        if (s.end) finish(s, now);
+        if (c.challenge ? c.challenge.result : s.end) finish(s, now);
         if (now - rendered > 50 || awarded) {
           refresh((v) => v + 1);
           rendered = now;
@@ -382,6 +428,7 @@ export default function Cloudfall({ back }: { back: () => void }) {
     window.addEventListener("pointerdown", activity, opts);
     frame = requestAnimationFrame(draw);
     return () => {
+      releaseAttempt();
       abort.abort();
       cancelAnimationFrame(frame);
       view.dispose();
@@ -404,6 +451,7 @@ export default function Cloudfall({ back }: { back: () => void }) {
           ? "Time’s up"
           : "Signal lost";
   function menu() {
+    releaseAttempt();
     c.auto = false;
     c.run = createRun("practice");
     go("menu");

@@ -1,10 +1,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-const server = spawn(process.execPath, ["server.mjs", "--prod"], {
-  env: { ...process.env, PORT: "5297", DB_PATH: ":memory:" },
-  stdio: "inherit",
-});
+import { startServer } from "./check-server.mjs";
+const { url, close } = await startServer();
 let b;
 try {
   b = await chromium.launch({
@@ -25,7 +22,7 @@ try {
   p.setDefaultTimeout(6000);
   const click = (name) => p.getByRole("button", { name, exact: true }).click(),
     wait = (ms) => p.waitForTimeout(ms);
-  await p.goto("http://localhost:5297/#games");
+  await p.goto(url + "/#games");
   await click("Play now — CloudPulse");
   await p.getByLabel("Nickname").fill("Test pilot");
   await click("Play Endless Wave");
@@ -106,5 +103,5 @@ try {
   );
 } finally {
   await b?.close();
-  server.kill();
+  await close();
 }

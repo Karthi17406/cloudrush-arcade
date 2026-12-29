@@ -1,14 +1,9 @@
 import { stripTypeScriptTypes } from "node:module";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
-import { spawn } from "node:child_process";
+import { startServer } from "./check-server.mjs";
 import assert from "node:assert/strict";
-const port = Number(process.env.CHECK_PORT || 5288),
-  url = "http://localhost:" + port;
-const server = spawn(process.execPath, ["server.mjs", "--prod"], {
-  env: { ...process.env, PORT: String(port), DB_PATH: ":memory:" },
-  stdio: "inherit",
-});
+const { url, close } = await startServer();
 let b;
 try {
   b = await chromium.launch({
@@ -30,15 +25,7 @@ try {
   const click = (name) => p.getByRole("button", { name, exact: true }).click(),
     sleep = (n) => p.waitForTimeout(n);
   p.setDefaultTimeout(16000);
-  for (let i = 0; i < 60; i++) {
-    if (
-      await fetch(url + "/cloudslice/board")
-        .then((r) => r.ok)
-        .catch(() => false)
-    )
-      break;
-    await sleep(150);
-  }
+  assert.ok((await fetch(url + "/cloudslice/board")).ok);
   await p.addInitScript(() => {
     window.meter = { peak: 0, events: 0, ticks: 0 };
     const connect = AudioNode.prototype.connect;
@@ -284,5 +271,5 @@ try {
   console.log("Production CloudSlice passed");
 } finally {
   await b?.close();
-  server.kill();
+  await close();
 }

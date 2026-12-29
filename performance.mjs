@@ -23,7 +23,10 @@ try {
       };
     }, quality);
     await patterns(p, [44]);
-    await p.goto(process.env.URL || "http://localhost:5175");
+    await p.goto((process.env.URL || "http://localhost:5175") + "/#games");
+    await p
+      .getByRole("button", { name: "Play now — Skybound", exact: true })
+      .click();
     await p.getByText("Play Solo", { exact: true }).click();
     await p.waitForTimeout(4100);
     await p.keyboard.down("ArrowUp");

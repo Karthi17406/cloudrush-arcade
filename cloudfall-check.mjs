@@ -1,13 +1,8 @@
 // Build first. Launch a production server with an isolated in-memory leaderboard.
 import { chromium } from "playwright";
-import { spawn } from "node:child_process";
+import { startServer } from "./check-server.mjs";
 import assert from "node:assert/strict";
-const port = Number(process.env.CHECK_PORT || 5296);
-const server = spawn(process.execPath, ["server.mjs", "--prod"], {
-  env: { ...process.env, PORT: String(port), DB_PATH: ":memory:" },
-  stdio: "inherit",
-});
-const url = "http://localhost:" + port;
+const { url, close } = await startServer();
 let browser;
 try {
   browser = await chromium.launch({
@@ -19,6 +14,12 @@ try {
     hasTouch: true,
   });
   const errors = [];
+  const runs = [];
+  p.on("request", (request) => {
+    const endpoint = new URL(request.url());
+    if (endpoint.pathname === "/cloudfall/run" && request.method() === "POST")
+      runs.push(endpoint.searchParams);
+  });
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("response", (r) => {
     if (r.status() >= 400) errors.push(r.url() + " " + r.status());
@@ -66,6 +67,7 @@ try {
   await p.keyboard.press("Escape");
   await click("Main menu");
   await p.setViewportSize({ width: 390, height: 844 });
+  assert.equal(runs.length, 0);
   await click("Play challenge");
   await phase("run");
   await p.keyboard.press("Escape");
@@ -87,6 +89,17 @@ try {
   console.log("Mobile touch passed, waiting for challenge result");
   await p.locator(".cf-total").waitFor({ timeout: 68000 });
   await p.getByText(/Rank #1/).waitFor();
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].get("mode"), "challenge");
+  assert.equal(runs[0].get("seed"), "9017");
+  await click("Play again");
+  await phase("count");
+  await phase("run");
+  await p.keyboard.down("ArrowRight");
+  await p.getByText(/Rank #/).waitFor({ timeout: 68000 });
+  await p.keyboard.up("ArrowRight");
+  assert.equal(runs.length, 2);
+  assert.notEqual(runs[0].get("id"), runs[1].get("id"));
   await click("Play again");
   await phase("count");
   await p.reload();
@@ -96,10 +109,14 @@ try {
   await click("Finish endless run");
   await p.getByText(/Rank #1/).waitFor();
   await click("Main menu");
+  assert.deepEqual(
+    runs.map((r) => r.get("mode")),
+    ["challenge", "challenge", "endless"],
+  );
   await click("Leaderboard");
-  await p.getByText(/Booth check/).waitFor();
+  await p.getByText(/Booth check/).first().waitFor();
   await click("endless");
-  await p.getByText(/Booth check/).waitFor();
+  await p.getByText(/Booth check/).first().waitFor();
   await click("arcade");
   await p.getByText(/cloudfall-challenge/).waitFor();
   await click("Back to arcade");
@@ -107,7 +124,17 @@ try {
   assert.equal(await p.locator(".cf canvas").count(), 0);
   await click("Play now — Signal Rush");
   await click("Start round");
-  await p.locator(".signals .active").click();
+  await p.getByRole("button", { name: "Empty" }).first().tap();
+  await p.getByText(/Road to 9 · 0/).waitFor();
+  for (let i = 0; i < 9; i++) await p.locator(".signals .active").tap();
+  await p.getByText("Cloud9 fan badge earned").waitFor();
+  assert.equal(
+    await p.evaluate(() => sessionStorage.getItem("road-nine")),
+    "yes",
+  );
+  await p.getByText("9 hits in 15 seconds").waitFor({ timeout: 18000 });
+  await click("Play again");
+  await p.getByText(/Road to 9 · 0/).waitFor();
   await click("← Back to games");
   await click("Play now — Skybound");
   await p.getByText("Play Solo").waitFor();
@@ -117,5 +144,5 @@ try {
   );
 } finally {
   await browser?.close();
-  server.kill();
+  await close();
 }
