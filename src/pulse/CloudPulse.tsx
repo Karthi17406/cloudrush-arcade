@@ -1,3 +1,4 @@
+import { records } from "../platform/guest";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowLeft,
@@ -117,7 +118,7 @@ export default function CloudPulse({ back }: { back: () => void }) {
     [, update] = useState(0),
     canvas = useRef<HTMLCanvasElement>(null);
   const [name, rename] = useState(
-    get().name === "Scout" && !localStorage.name ? "" : get().name,
+    get().name === "Scout" && !records().getItem("name") ? "" : get().name,
   );
   function refresh() {
     update((v) => v + 1);
@@ -160,12 +161,12 @@ export default function CloudPulse({ back }: { back: () => void }) {
     c.player = name.trim() || "Guest";
     if (name.trim()) {
       set({ name: c.player });
-      localStorage.name = c.player;
+      records().setItem("name", c.player);
     }
     c.run = newWave(practice);
     c.run.emit = emit;
     c.checkpoint = { ...c.run };
-    c.best = Number(localStorage.getItem(key(c.player)) || 0);
+    c.best = Number(records().getItem(key(c.player)) || 0);
     c.record = false;
     c.achievements = [];
     c.until = 0;
@@ -184,7 +185,7 @@ export default function CloudPulse({ back }: { back: () => void }) {
       c.record = s.score > c.best;
       if (c.record) {
         c.best = s.score;
-        localStorage.setItem(key(c.player), String(c.best));
+        records().setItem(key(c.player), String(c.best));
       }
       if (s.ticks) c.net?.finish();
       else {

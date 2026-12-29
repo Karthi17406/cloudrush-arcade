@@ -1,3 +1,5 @@
+import type { Config } from "../platform/lifecycle";
+import { records } from "../platform/guest";
 import { useEffect, useRef, useState } from "react";
 import {
   Flag,
@@ -44,7 +46,7 @@ const labels = {
 };
 const profile = (name: string, mode: Mode) => "cloudfall:" + mode + ":" + name;
 function best(name: string, mode: Mode) {
-  return Number(localStorage.getItem(profile(name, mode)) || 0);
+  return Number(records().getItem(profile(name, mode)) || 0);
 }
 // Casual replay identifiers only. Also works over plain HTTP on a LAN.
 function attemptId() {
@@ -123,16 +125,26 @@ function Scores() {
 type Props = {
   back: () => void;
   playerId?: string;
+  competition?: {
+    config: Config;
+    origin: number;
+    submit: (inputs: Int8Array) => void;
+  };
   onChallengeEvent?: Listener<CloudfallMetrics>;
 };
-export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
+export default function Cloudfall({
+  back,
+  playerId,
+  onChallengeEvent,
+  competition,
+}: Props) {
   const [c] = useState(controller),
     canvas = useRef<HTMLCanvasElement>(null),
     audio = useRef<HTMLAudioElement>(null);
   const [page, show] = useState<Page>("menu"),
     [, refresh] = useState(0);
   const [name, rename] = useState(
-    get().name === "Scout" && !localStorage.name ? "" : get().name,
+    get().name === "Scout" && !records().getItem("name") ? "" : get().name,
   );
   const [muted, mute] = useState(localStorage.cfMute === "true"),
     [vol, volume] = useState(Number(localStorage.cfVolume ?? 0.54)),
@@ -166,9 +178,9 @@ export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
     c.sound.unlock();
     const guest = name.trim() || "Guest";
     c.name = guest;
-    if (name.trim()) {
+    if (!competition && name.trim()) {
       set({ name: guest });
-      localStorage.name = guest;
+      records().setItem("name", guest);
     }
     const retry =
       mode === "challenge" ? c.challenge?.restart(attemptId()) : null;
@@ -181,11 +193,12 @@ export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
       c.challenge =
         retry ??
         initializeChallenge(
-          challengeConfig({
-            playerId,
-            sessionId: attemptId(),
-            attemptId: attemptId(),
-          }),
+          competition?.config ??
+            challengeConfig({
+              playerId,
+              sessionId: attemptId(),
+              attemptId: attemptId(),
+            }),
           onChallengeEvent,
         );
     }
@@ -195,7 +208,7 @@ export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
         mode,
         mode === "endless" ? Math.floor(Math.random() * 2147483647) : SEED,
       );
-    c.origin = performance.now() + 3000;
+    c.origin = competition?.origin ?? performance.now() + 3000;
     c.clock = 4;
     place("");
     load([]);
@@ -204,7 +217,7 @@ export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
     go("count");
   }
   useEffect(() => {
-    if (page !== "count" || c.run.mode === "practice") return;
+    if (competition || page !== "count" || c.run.mode === "practice") return;
     const cancel = new AbortController();
     fetch("/cloudfall/board?mode=" + c.run.mode, { signal: cancel.signal })
       .then((r) => r.json())
@@ -243,6 +256,7 @@ export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
       fail(true);
       return;
     }
+    if (competition) begin("challenge");
     const abort = new AbortController();
     let frame = 0,
       last = performance.now(),
@@ -251,9 +265,13 @@ export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
       if (c.page !== "run") return;
       c.finishAt = now;
       go("ending");
+      if (competition && c.challenge) {
+        competition.submit(c.challenge.replayInputs());
+        return;
+      }
       const key = profile(c.name, s.mode),
         record = s.score > best(c.name, s.mode);
-      if (record) localStorage.setItem(key, String(s.score));
+      if (record) records().setItem(key, String(s.score));
       const achievements = [
         s.highest >= 3 && "Cloud Burst",
         s.highest >= 5 && "Chain five",
@@ -261,12 +279,12 @@ export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
         s.end === "win" && "Core runner",
       ].filter((v): v is string => !!v);
       const badgeKey = "cfBadges:" + c.name,
-        prior: string[] = JSON.parse(localStorage.getItem(badgeKey) || "[]");
+        prior: string[] = JSON.parse(records().getItem(badgeKey) || "[]");
       unlock([
         ...(record ? ["Personal best"] : []),
         ...achievements.filter((a) => !prior.includes(a)),
       ]);
-      localStorage.setItem(
+      records().setItem(
         badgeKey,
         JSON.stringify([...new Set([...prior, ...achievements])]),
       );
@@ -387,6 +405,7 @@ export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
         }
       }
       if (
+        !competition &&
         c.page === "ending" &&
         now - c.finishAt > (s.end === "win" ? 1650 : 650)
       )
@@ -585,7 +604,13 @@ export default function Cloudfall({ back, playerId, onChallengeEvent }: Props) {
               </strong>
             </div>
             <div>
-              Best<strong>{Math.max(s.score, best(c.name, s.mode))}</strong>
+              {competition ? (
+                "Provisional"
+              ) : (
+                <>
+                  Best<strong>{Math.max(s.score, best(c.name, s.mode))}</strong>
+                </>
+              )}
             </div>
           </div>
           <div className="cf-rail">

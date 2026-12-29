@@ -188,4 +188,5 @@ export function rooms(http, save) {
       push(r);
     }
   }, 50);
+  return io;
 }

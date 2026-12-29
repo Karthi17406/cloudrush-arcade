@@ -1,12 +1,12 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
 
-export async function startServer() {
+export async function startServer(database = ":memory:") {
   const server = fork("server.mjs", ["--prod", "--check"], {
     env: {
       ...process.env,
       PORT: process.env.CHECK_PORT || "0",
-      DB_PATH: ":memory:",
+      DB_PATH: database,
     },
   });
   const kill = () => server.kill();

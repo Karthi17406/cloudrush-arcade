@@ -1,3 +1,4 @@
+import { records } from "./platform/guest";
 import { rockfall } from "./rockfall";
 import { create } from "zustand";
 import { io } from "socket.io-client";
@@ -20,7 +21,7 @@ export const useUI = create(() => ({
   id: "solo",
   host: "",
   msg: "",
-  name: localStorage.name || "Scout",
+  name: records().getItem("name") || "Scout",
   color: 0,
   t: -3,
   tick: 0,
@@ -100,7 +101,7 @@ export function solo(practice = false) {
 }
 export function enter(join: boolean) {
   if (join && !get().code.trim()) return notice("Enter the six-digit code");
-  localStorage.name = get().name;
+  records().setItem("name", get().name);
   sock.connect();
   sock.emit("enter", { code: join ? get().code : "", name: get().name });
 }
@@ -124,13 +125,19 @@ function record() {
   const p = sim.players.find((p) => p.id === get().id);
   if (!p) return;
   const key = "best:" + p.name;
-  localStorage[key] = Math.max(score(p), Number(localStorage[key] || 0));
-  localStorage["badges:" + p.name] = JSON.stringify([
-    ...new Set([
-      ...JSON.parse(localStorage["badges:" + p.name] || "[]"),
-      ...awards(p),
+  records().setItem(
+    key,
+    String(Math.max(score(p), Number(records().getItem(key) || 0))),
+  );
+  records().setItem(
+    "badges:" + p.name,
+    JSON.stringify([
+      ...new Set([
+        ...JSON.parse(records().getItem("badges:" + p.name) || "[]"),
+        ...awards(p),
+      ]),
     ]),
-  ]);
+  );
 }
 sock.on("room", (r) => {
   const changed = get().mode !== r.phase;

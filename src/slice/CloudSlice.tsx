@@ -1,3 +1,4 @@
+import { records } from "../platform/guest";
 import { useEffect, useReducer, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -48,7 +49,7 @@ export default function CloudSlice() {
       fx: sound(),
       tap: 0,
       rank: "",
-      name: localStorage.sliceName || "",
+      name: records().getItem("sliceName") || "",
       board: [] as { name: string; score: number }[],
       message: "",
       upload: null as ReturnType<typeof upload> | null,
@@ -378,7 +379,7 @@ export default function CloudSlice() {
                 defaultValue={g.name}
                 onChange={(e) => {
                   g.name = e.target.value;
-                  localStorage.sliceName = g.name;
+                  records().setItem("sliceName", g.name);
                 }}
               />
               <button className="cs-primary" onClick={start}>

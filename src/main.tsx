@@ -1,3 +1,4 @@
+import { records } from "./platform/guest";
 import { Arcade } from "./arcade";
 import { Hazards } from "./hazards";
 import { danger } from "./rockfall";
@@ -186,7 +187,7 @@ function Outfit() {
         value={name}
         placeholder="Display name"
         onChange={(e) => {
-          localStorage.name = e.target.value;
+          records().setItem("name", e.target.value);
           set({ name: e.target.value });
         }}
       />
@@ -472,7 +473,7 @@ function Results() {
         {!host && mode !== "practiceOver" && (
           <button onClick={replay}>Watch replay · 2×</button>
         )}
-        Personal best · {localStorage["best:" + me.name] || 0} pts
+        Personal best · {records().getItem("best:" + me.name) || 0} pts
         {!host ? (
           <button
             className="gold"
@@ -655,7 +656,9 @@ function App() {
                   Join Room
                 </button>
               </div>
-              <button onClick={() => setShowLanding(true)}>Back to arcade</button>
+              <button onClick={() => setShowLanding(true)}>
+                Back to arcade
+              </button>
               <div className="row links">
                 <button onClick={() => page("How to Play")}>
                   <BookOpen />

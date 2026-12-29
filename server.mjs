@@ -1,11 +1,26 @@
+import { arena } from "./arena.mjs";
+import { DatabaseSync } from "node:sqlite";
 import { board } from "./board.mjs";
 import { rooms } from "./rooms.mjs";
 import express from "express";
 import { createServer } from "node:http";
 const app = express(),
   http = createServer(app);
+const db = new DatabaseSync(process.env.DB_PATH || "skybound.sqlite");
+app.use(
+  "/arena",
+  arena(db, (code) => live.to(code).emit("changed")),
+);
 app.use(express.json({ limit: "4kb" }));
-rooms(http, board(app));
+const io = rooms(http, board(app, db));
+const live = io.of("/arena");
+live.on("connection", (socket) => {
+  socket.on("watch", (code) => {
+    if (typeof code === "string" && /^[A-F0-9]{8}$/.test(code))
+      socket.join(code);
+  });
+});
+
 if (process.argv.includes("--prod")) app.use(express.static("dist"));
 else
   app.use(

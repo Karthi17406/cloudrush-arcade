@@ -1,0 +1,237 @@
+.arena {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(100deg, #031226 24%, #031226a8),
+    url(/cloudfall.jpg) center/cover;
+  color: #eaf6ff;
+  font:
+    700 16px/1.4 Nunito,
+    sans-serif;
+  padding: 22px 12px;
+}
+.arena
+  :is(
+    section,
+    article,
+    header,
+    footer,
+    aside,
+    b,
+    strong,
+    small,
+    h1,
+    button,
+    label,
+    input,
+    fieldset,
+    legend,
+    p,
+    form
+  ),
+.arena-live button {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  min-width: 0;
+}
+.arena section {
+  width: min(100%, 530px);
+  background: #071b34;
+  border: 1px solid #254464;
+  border-top: 4px solid #42c6ff;
+  border-radius: 8px;
+  padding: clamp(16px, 4vw, 36px);
+  box-shadow: 0 20px 70px #00102288;
+}
+.arena :is(header, footer, aside, a, .entrant, .swatches, .heatcode),
+.arena button,
+.arena-live button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.arena :is(header, footer, .swatches, .heatcode) {
+  justify-content: space-between;
+}
+.arena header {
+  border-bottom: 1px solid #284464;
+  padding-bottom: 18px;
+  margin-bottom: 24px;
+}
+.arena a {
+  color: #c6ddf6;
+  text-decoration: none;
+}
+.arena :is(header b, small, legend, label) {
+  font: 800 12px Nunito;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #94b2cf;
+}
+.arena small,
+.arena span,
+.arena .heatcode strong {
+  color: #56d8ff;
+}
+.arena h1 {
+  font:
+    800 clamp(32px, 6vw, 46px)/1.08 "Barlow Condensed",
+    sans-serif;
+  text-transform: uppercase;
+  margin: 6px 0 22px;
+  overflow-wrap: anywhere;
+}
+.arena :is(button, summary),
+.arena-live button {
+  cursor: pointer;
+}
+.arena button,
+.arena-live button {
+  justify-content: center;
+  min-height: 42px;
+  color: #cde5fd;
+  border: 1px solid #2b4a68;
+  border-radius: 7px;
+  padding: 7px 12px;
+  font: 800 15px Nunito;
+}
+.arena button {
+  width: 100%;
+  margin-top: 10px;
+}
+.arena input,
+.arena code {
+  display: block;
+  background: #031326;
+  border: 1px solid #345776;
+  border-radius: 7px;
+  padding: 13px;
+  margin-top: 6px;
+  color: white;
+  width: 100%;
+  font: 700 17px Nunito;
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.arena input {
+  cursor: text;
+}
+.arena fieldset,
+.arena details,
+.arena label {
+  margin-top: 17px;
+}
+.arena .faces {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.arena .faces button {
+  flex-direction: column;
+  padding: 8px 0;
+  gap: 2px;
+}
+.arena .faces button[aria-pressed="true"] {
+  border-color: #50ceff;
+  background: #103863;
+}
+.arena .swatches button {
+  color: #061830;
+  max-width: 52px;
+  height: 42px;
+  border: 0;
+}
+.arena .primary {
+  background: #50cdff;
+  color: #021c35;
+  padding: 14px;
+  font-size: 18px;
+  border: none;
+  margin-top: 22px;
+}
+.arena :focus-visible,
+.arena-live button:focus-visible {
+  outline: 3px solid #fbde83;
+  outline-offset: 3px;
+}
+.arena button:hover {
+  border-color: #51ccff;
+  filter: brightness(1.12);
+}
+.arena button:disabled {
+  opacity: 0.55;
+}
+.arena .entrant {
+  border-bottom: 1px solid #264765;
+  padding: 16px 0;
+  min-height: 84px;
+  overflow-wrap: anywhere;
+}
+.arena .entrant svg {
+  flex-shrink: 0;
+}
+.arena .entrant b {
+  font-size: 19px;
+}
+.arena .entrant button,
+.arena .entrant strong {
+  width: auto;
+  margin: 0 0 0 auto;
+}
+.arena strong {
+  font: 800 30px "Barlow Condensed";
+  letter-spacing: 0.05em;
+}
+.arena p,
+.arena aside {
+  color: #aac4dd;
+  font-size: 14px;
+  margin-top: 16px;
+}
+.arena aside {
+  justify-content: center;
+}
+.arena footer {
+  margin-top: 18px;
+}
+.arena [role="alert"] {
+  color: #ffb3a1;
+}
+.arena-live {
+  position: fixed;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #031326ed;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font: 800 13px Nunito;
+  z-index: 10;
+  width: max-content;
+  max-width: 98vw;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arena article,
+  .arena section > form {
+    animation: entry 0.28s ease-out;
+  }
+  .arena button {
+    transition:
+      background 0.18s,
+      border-color 0.18s;
+  }
+  @keyframes entry {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}

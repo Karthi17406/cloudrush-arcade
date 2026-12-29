@@ -4,6 +4,8 @@ import { WireField } from "./WireField";
 import { useEffect, useRef, useState } from "react";
 import { Award, Crosshair, Pause, Play, Volume2, VolumeX } from "lucide-react";
 
+import { guest } from "./platform/guest";
+const Arena = lazy(() => import("./platform/Arena"));
 const CloudPulse = lazy(() => import("./pulse/CloudPulse"));
 const Cloudfall = lazy(() => import("./cloudfall/Cloudfall"));
 const CloudSlice = lazy(() => import("./slice/CloudSlice"));
@@ -114,11 +116,14 @@ function Signal({ unlock }: { unlock: () => void }) {
 }
 
 export function Arcade({ launch }: { launch: () => void }) {
+  const [arena, openArena] = useState(location.hash.startsWith("#arena"));
   const [slice, openSlice] = useState(location.hash === "#cloudslice");
   const [pulse, openPulse] = useState(location.hash === "#cloudpulse");
   const [fall, openFall] = useState(location.hash === "#cloudfall");
   useEffect(() => {
     const sync = () => {
+      openArena(location.hash.startsWith("#arena"));
+      earn(sessionStorage.getItem("road-nine") === "yes");
       const active = location.hash === "#cloudfall";
       openFall(active);
       openSlice(location.hash === "#cloudslice");
@@ -140,12 +145,18 @@ export function Arcade({ launch }: { launch: () => void }) {
   );
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
-    if (fall || pulse || slice) return;
+    if (arena || fall || pulse || slice) return;
     const bg = video.current!;
     bg.defaultPlaybackRate = bg.playbackRate = 0.95;
     if (paused) bg.pause();
     else bg.play().catch(() => pause(true));
-  }, [paused, fall, pulse, slice]);
+  }, [paused, fall, pulse, slice, arena]);
+  if (arena)
+    return (
+      <Suspense fallback={<div>Entering arena…</div>}>
+        <Arena />
+      </Suspense>
+    );
   if (slice)
     return (
       <Suspense fallback={<div>Loading CloudSlice…</div>}>
@@ -182,6 +193,14 @@ export function Arcade({ launch }: { launch: () => void }) {
         src="/cloudrush.mp4"
         aria-hidden
       />
+      {!playing && (
+        <button
+          className="arena-open"
+          onClick={() => (location.hash = "arena")}
+        >
+          {guest ? guest.name + " · Arena" : "Enter the Arena"}
+        </button>
+      )}
       <WireField paused={paused} />
       {!playing && <MenuMusic />}
       <button

@@ -253,3 +253,22 @@
     padding-bottom: 90px;
   }
 }
+.cloudrush-landing .arena-open {
+  position: fixed;
+  right: 134px;
+  top: 18px;
+  z-index: 4;
+  padding: 8px 14px;
+  font-size: 14px;
+  max-width: 42vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
+  .cloudrush-landing .arena-open {
+    top: auto;
+    bottom: 8px;
+    right: 10px;
+  }
+}
