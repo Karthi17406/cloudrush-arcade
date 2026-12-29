@@ -220,7 +220,7 @@ test("migration preserves legacy runs and never publishes competition scores to 
     ).toBe(300);
     expect(
       legacy.prepare("SELECT count(*) n FROM arena_migrations").get().n,
-    ).toBe(1);
+    ).toBe(2);
     board(app, db);
     const { a, h, call, one } = await heat();
     now = h.start + 6000;
@@ -250,4 +250,118 @@ test("reject missing request marker, stale tab identity and expired credentials"
   expect((await a.send("me")).player.name).toBe("Scout");
   now += 30 * 86400000;
   await a.send("history", undefined, 401);
+});
+
+test("cross-game history, personal bests and unique awards survive handoff, restart and recovery", async () => {
+  const a = client();
+  const { player, recovery } = await a.send("profile", profile);
+  const base = {
+    player: player.id,
+    session: "test-session-0001",
+    mode: "endless-arcade",
+    reason: "eliminated",
+    metrics: {},
+    tick: 7200,
+    score: 150,
+  };
+  for (const game of [
+    "cloudfall",
+    "cloudslice",
+    "cloudpulse",
+    "skybound",
+    "signal-rush",
+  ]) {
+    const body = { ...base, game, attempt: "test-attempt-" + game };
+    if (game === "signal-rush")
+      body.metrics = { hits: 150, misses: 0, accuracy: 100 };
+    const result = await a.send("runs", body, 201);
+    expect(result.best).toBe(150);
+    await a.send("runs", body, 409);
+  }
+  await a.send(
+    "runs",
+    { ...base, game: "cloudfall", attempt: "test-attempt-second", score: 75 },
+    201,
+  );
+  await a.send(
+    "runs",
+    { ...base, game: "cloudfall", attempt: "test-attempt-third", score: 560 },
+    201,
+  );
+  const before = await a.send("stats");
+  expect(before.totals.played).toBe(7);
+  expect(before.totals.seconds).toBeCloseTo(427.2);
+  expect(before.records.find((r) => r.game === "cloudfall")).toMatchObject({
+    played: 3,
+    best: 560,
+  });
+  expect(before.awards.sort()).toEqual(
+    [
+      "First Game",
+      "Personal Record",
+      "Precision Master",
+      "Survival Specialist",
+      "Five-Game Explorer",
+    ].sort(),
+  );
+  expect(before.history[0].score).toBe(560);
+  await a.send("logout", {});
+  await stop();
+  await start();
+  const b = client();
+  await b.send("profile", profile);
+  expect((await b.send("stats")).totals.played).toBe(0);
+  await b.send(
+    "runs",
+    { ...base, game: "cloudfall", attempt: "test-other-id" },
+    403,
+  );
+  await a.send("resume", { recovery });
+  const after = await a.send("stats");
+  after.awards.sort();
+  expect(after).toEqual(before);
+});
+test("invalid casual results are rejected, AP is recalculated and heat records stay separate", async () => {
+  const { a, b, h, call, one } = await heat();
+  const player = (await a.send("me")).player.id;
+  const run = {
+    session: "test-session-0001",
+    player,
+    game: "cloudfall",
+    mode: "challenge",
+    attempt: "test-casual-123",
+    reason: "deadline",
+    score: 1500,
+    metrics: { rings: 12 },
+    tick: 7200,
+    ap: 999999,
+  };
+  for (const bad of [
+    { score: -1 },
+    { score: 2.5 },
+    { score: "100" },
+    { score: null },
+    { tick: 7201 },
+    { mode: "championship" },
+    { game: "unknown" },
+    { metrics: { rings: -1 } },
+  ])
+    await a.send("runs", { ...run, ...bad }, 422);
+  expect((await a.send("runs", run, 201)).ap).toBe(1000);
+  expect((await a.send("stats")).awards).not.toContain(
+    "First Competition Victory",
+  );
+  now = h.start + 6000;
+  await call(a, "finish", one);
+  await call(b, "leave");
+  const stats = await a.send("stats");
+  expect(stats.awards).toEqual(
+    expect.arrayContaining([
+      "First Verified Competition",
+      "First Competition Victory",
+    ]),
+  );
+  expect(stats.totals.played).toBe(1);
+  expect((await a.send("stats")).awards).toEqual(stats.awards);
+  expect((await b.send("stats")).awards).toEqual([]);
 });

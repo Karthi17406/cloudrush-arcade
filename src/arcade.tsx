@@ -1,3 +1,7 @@
+import { beginCasual, type Casual } from "./platform/casual";
+import { reactionWindow } from "./platform/arcadeRules";
+import { adapters } from "./platform/adapters";
+import { RunSummary } from "./platform/Results";
 import { lazy, Suspense } from "react";
 import { GamePicker } from "./GamePicker";
 import { WireField } from "./WireField";
@@ -49,15 +53,56 @@ function Signal({ unlock }: { unlock: () => void }) {
   const [hits, score] = useState(0);
   const [target, move] = useState(4);
   const [remaining, tick] = useState(15);
-  const [end, start] = useState(0);
+  const [end, start] = useState(0),
+    [endless, survival] = useState(false);
+  const run = useRef<Casual | null>(null);
+  const state = useRef({ start: 0, end: 0, hits: 0, misses: 0 });
+  function begin(infinite: boolean) {
+    run.current?.dispose();
+    run.current = beginCasual(
+      "signal-rush",
+      infinite ? "endless-arcade" : "challenge",
+    );
+    run.current.start();
+    const now = performance.now(),
+      limit = infinite ? reactionWindow(0) : 15000;
+    state.current = { start: now, end: now + limit, hits: 0, misses: 0 };
+    score(0);
+    move(4);
+    survival(infinite);
+    tick(limit / 1000);
+    start(now + limit);
+  }
+  function sample(now: number) {
+    const s = state.current;
+    return adapters["signal-rush"](
+      Math.min(now, s.end) - s.start,
+      s.hits,
+      s.misses,
+    );
+  }
+  function finish(now: number) {
+    run.current?.finish(sample(now), endless ? "eliminated" : "deadline");
+    tick(0);
+  }
+  useEffect(() => () => run.current?.dispose(), []);
   useEffect(() => {
     if (!end || !remaining) return;
     const timer = setInterval(
-      () => tick(Math.max(0, Math.ceil((end - performance.now()) / 1000))),
-      100,
+      () => {
+        const now = performance.now(),
+          left = state.current.end - now;
+        if (left <= 0) {
+          finish(now);
+          return;
+        }
+        run.current?.advance(sample(now));
+        tick(endless ? Math.ceil(left / 100) / 10 : Math.ceil(left / 1000));
+      },
+      endless ? 40 : 100,
     );
     return () => clearInterval(timer);
-  }, [end, remaining]);
+  }, [end, endless, !!remaining]);
   return (
     <>
       <h2>Signal Rush</h2>
@@ -82,7 +127,22 @@ function Signal({ unlock }: { unlock: () => void }) {
                 aria-label={i === target ? "Hit signal" : "Empty"}
                 className={i === target ? "active" : ""}
                 onClick={() => {
-                  if (i !== target || performance.now() >= end) return;
+                  const s = state.current,
+                    now = performance.now();
+                  if (run.current?.phase !== "running") return;
+                  if (now >= s.end) return finish(now);
+                  if (i !== target) {
+                    s.misses++;
+                    if (endless) finish(now);
+                    return;
+                  }
+                  s.hits++;
+                  if (endless) {
+                    s.end = now + reactionWindow(s.hits);
+                    start(s.end);
+                    tick(reactionWindow(s.hits) / 1000);
+                  }
+                  run.current.advance(sample(now));
                   if (hits === 8) unlock();
                   score((h) => h + 1);
                   move((target + 1 + Math.floor(Math.random() * 8)) % 9);
@@ -97,18 +157,24 @@ function Signal({ unlock }: { unlock: () => void }) {
         <>
           <p>
             {end
-              ? hits + (hits === 1 ? " hit" : " hits") + " in 15 seconds"
+              ? endless
+                ? hits + " hits · Signal lost"
+                : hits + (hits === 1 ? " hit" : " hits") + " in 15 seconds"
               : "Tap 9 glowing targets in 15 seconds to earn the Cloud9 fan badge. Keep going for a higher score."}
           </p>
-          <button
-            onClick={() => {
-              score(0);
-              tick(15);
-              start(performance.now() + 15000);
-            }}
-          >
+          {!!end && (
+            <RunSummary game="signal-rush" retry={() => begin(endless)} />
+          )}
+          <button onClick={() => begin(end ? endless : false)}>
             {end ? "Play again" : "Start round"}
           </button>
+          <button className="return" onClick={() => begin(!endless)}>
+            {endless ? "15-second challenge" : "Endless"}
+          </button>
+          <p>
+            Endless · Each hit shortens the next window. A miss or a late tap
+            ends your run.
+          </p>
         </>
       )}
     </>

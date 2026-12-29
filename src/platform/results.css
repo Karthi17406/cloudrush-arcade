@@ -1,0 +1,103 @@
+.arcade-record {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  font:
+    800 13px Nunito,
+    sans-serif;
+  color: #9af2ff;
+  margin: 8px 0 12px;
+}
+.arena .arcade-history > div {
+  font-size: 15px;
+  border-bottom: 1px solid #244567;
+  padding: 10px 0;
+}
+.arena .arcade-history p {
+  margin: 5px 0 12px;
+}
+.arena .arcade-history h3 {
+  margin: 14px 0 6px;
+}
+#root button.run-details,
+.arcade-summary button {
+  display: block;
+  margin: 8px auto;
+  padding: 9px 16px;
+  color: #93ebff;
+  border: 1px solid #3683a8;
+  background: #09233d;
+  font:
+    800 15px Nunito,
+    sans-serif;
+  box-shadow: none;
+  border-radius: 10px;
+  transform: none;
+}
+.arcade-summary {
+  color: #effaff;
+  background: #061c36;
+  border: 1px solid #4385aa;
+  border-top: 4px solid #72e4ff;
+  width: min(92vw, 420px);
+  max-height: 92dvh;
+  overflow: auto;
+  border-radius: 16px;
+  text-align: center;
+  padding: 24px;
+  font:
+    800 16px Nunito,
+    sans-serif;
+}
+.arcade-summary::backdrop {
+  background: #010a1cda;
+}
+.arcade-summary > div {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 13px;
+  color: #b8f7ff;
+}
+.arcade-summary > div:first-child {
+  justify-content: start;
+}
+.arcade-summary > div button {
+  margin: 0 0 0 auto;
+}
+.arcade-summary h2 {
+  all: unset;
+  display: block;
+  text-transform: uppercase;
+  font: 800 56px "Barlow Condensed";
+  margin: 8px;
+}
+.arcade-summary em {
+  color: #8adfff;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 13px;
+}
+.arcade-summary p {
+  color: #bfdaee;
+  font-size: 14px;
+}
+.arcade-summary > button {
+  width: 100%;
+}
+.arcade-summary > button:first-of-type {
+  background: #5ee2ff;
+  color: #051a34;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arcade-summary[open] {
+    animation: recap 0.24s ease-out;
+  }
+  @keyframes recap {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+}

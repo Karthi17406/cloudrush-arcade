@@ -1,3 +1,7 @@
+import { beginCasual, track, type Casual } from "../platform/casual";
+import { adapters } from "../platform/adapters";
+import { RunSummary } from "../platform/Results";
+import { guest as identity } from "../platform/guest";
 import type { Config } from "../platform/lifecycle";
 import { records } from "../platform/guest";
 import { useEffect, useRef, useState } from "react";
@@ -68,6 +72,7 @@ function controller() {
     name: "",
     sound: effects(),
     volume: 0,
+    casual: null as Casual | null,
     challenge: null as ReturnType<typeof initializeChallenge> | null,
     upload: null as AbortController | null,
     clock: 0,
@@ -168,6 +173,8 @@ export default function Cloudfall({
     canvas.current?.parentElement?.scrollTo(0, 0);
   }
   function releaseAttempt() {
+    c.casual?.dispose();
+    c.casual = null;
     c.challenge?.dispose();
     c.challenge = null;
     c.upload?.abort();
@@ -195,11 +202,16 @@ export default function Cloudfall({
         initializeChallenge(
           competition?.config ??
             challengeConfig({
-              playerId,
+              playerId: playerId ?? identity?.id,
               sessionId: attemptId(),
               attemptId: attemptId(),
             }),
-          onChallengeEvent,
+          competition
+            ? onChallengeEvent
+            : (event) => {
+                track(event);
+                onChallengeEvent?.(event);
+              },
         );
     }
     c.run =
@@ -207,6 +219,12 @@ export default function Cloudfall({
       createRun(
         mode,
         mode === "endless" ? Math.floor(Math.random() * 2147483647) : SEED,
+      );
+    if (mode !== "challenge")
+      c.casual = beginCasual(
+        "cloudfall",
+        mode === "practice" ? "practice" : "endless-arcade",
+        c.run.seed,
       );
     c.origin = competition?.origin ?? performance.now() + 3000;
     c.clock = 4;
@@ -228,9 +246,11 @@ export default function Cloudfall({
   function pause() {
     if (c.run.mode !== "practice") return;
     if (c.page === "run") {
+      c.casual?.pause();
       c.pauseAt = performance.now();
       go("paused");
     } else if (c.page === "paused") {
+      c.casual?.resume();
       c.origin += performance.now() - c.pauseAt;
       go("run");
     }
@@ -269,6 +289,14 @@ export default function Cloudfall({
         competition.submit(c.challenge.replayInputs());
         return;
       }
+      c.casual?.finish(
+        adapters.cloudfall(s),
+        s.end === "fatal"
+          ? "eliminated"
+          : s.end === "win"
+            ? "completed"
+            : "retired",
+      );
       const key = profile(c.name, s.mode),
         record = s.score > best(c.name, s.mode);
       if (record) records().setItem(key, String(s.score));
@@ -348,6 +376,7 @@ export default function Cloudfall({
           c.sound.play("tick", c.volume);
         }
         if (!n) {
+          c.casual?.start();
           c.challenge?.start();
           go("run");
         }
@@ -398,6 +427,7 @@ export default function Cloudfall({
             step(s, turn);
           }
         }
+        c.casual?.advance(adapters.cloudfall(s));
         if (c.challenge ? c.challenge.result : s.end) finish(s, now);
         if (now - rendered > 50 || awarded) {
           refresh((v) => v + 1);
@@ -702,7 +732,7 @@ export default function Cloudfall({
                   : rank +
                     " · " +
                     arcadePoints("cloudfall-" + s.mode, s.score) +
-                    " AP"}
+                    " legacy AP"}
               </div>
               <div className="cf-stats">
                 <span>Best {best(c.name, s.mode)}</span>
@@ -714,6 +744,11 @@ export default function Cloudfall({
               {badges.length > 0 && (
                 <div className="cf-kicker">New · {badges.join(" · ")}</div>
               )}
+              <RunSummary
+                game="cloudfall"
+                rank={rank}
+                retry={() => begin(s.mode)}
+              />
               <button className="primary" onClick={() => begin(s.mode)}>
                 Play again
               </button>

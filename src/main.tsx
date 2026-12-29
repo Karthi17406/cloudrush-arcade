@@ -1,3 +1,6 @@
+import { ascent } from "./client";
+import { RunSummary } from "./platform/Results";
+import { stormLine } from "./platform/arcadeRules";
 import { records } from "./platform/guest";
 import { Arcade } from "./arcade";
 import { Hazards } from "./hazards";
@@ -317,6 +320,9 @@ function Dialog() {
                 onChange={(e) => set({ sense: +e.target.value })}
               />
             </label>
+            {mode === "endless" && (
+              <button onClick={() => solo(false, true)}>Restart</button>
+            )}
             {mode === "solo" && <button onClick={() => solo()}>Restart</button>}
             {mode !== "menu" && <button onClick={home}>Leave climb</button>}
             <button className="gold" onClick={() => page("")}>
@@ -428,6 +434,21 @@ function Results() {
       return () => clearTimeout(timer);
     }
   }, [host]);
+  if (mode === "endlessOver")
+    return (
+      <section className="results">
+        <article>
+          <h2>{ascent.storm ? "Storm caught you" : "Rock impact"}</h2>
+          <p>
+            {ascent.summits} summits · {(ascent.elapsed + me.out).toFixed(1)}s ·{" "}
+            {ascent.bank + score(me)} pts
+          </p>
+          <RunSummary game="skybound" retry={() => solo(false, true)} />
+          <button onClick={() => solo(false, true)}>Play Again</button>
+          <button onClick={home}>Main menu</button>
+        </article>
+      </section>
+    );
   if (me.finish && celebrate)
     return (
       <div className="victory">
@@ -473,6 +494,11 @@ function Results() {
         {!host && mode !== "practiceOver" && (
           <button onClick={replay}>Watch replay · 2×</button>
         )}
+        <RunSummary
+          game="skybound"
+          retry={host ? undefined : () => solo(mode === "practiceOver")}
+          rank={host ? "Room #" + (list.indexOf(me) + 1) : undefined}
+        />
         Personal best · {records().getItem("best:" + me.name) || 0} pts
         {!host ? (
           <button
@@ -498,7 +524,8 @@ function Hud() {
   const { id, t, mode } = useUI(),
     p = sim.players.find((p) => p.id === id)!;
   if (!p) return null;
-  const practice = mode === "practice";
+  const practice = mode === "practice",
+    endless = mode === "endless";
   const time = practice ? t % 60 : t;
   const rock = danger(p, sim.stream, time);
   if (p.out && mode === "race")
@@ -544,7 +571,8 @@ function Hud() {
       )}
       <aside>
         <strong>
-          <span>#{rank().indexOf(p) + 1}</span> {score(p)} <em>PTS</em>
+          <span>#{rank().indexOf(p) + 1}</span>{" "}
+          {score(p) + (endless ? ascent.bank : 0)} <em>PTS</em>
         </strong>
         <Flag size={16} /> {Math.max(0, p.y).toFixed(1)} / 84 m
         <progress max={84} value={p.peak} />
@@ -557,16 +585,35 @@ function Hud() {
             </div>
           ))}
       </aside>
-      <header className={t >= 50 && !practice ? "low" : ""}>
+      <header
+        className={endless ? "storm-clock" : t >= 50 && !practice ? "low" : ""}
+      >
         <Timer size={19} />
         <i
           style={{
             width:
-              (practice ? 100 : (Math.max(0, 60 - Math.max(0, t)) * 100) / 60) +
-              "%",
+              (endless
+                ? Math.min(
+                    100,
+                    Math.max(
+                      0,
+                      100 - (stormLine(ascent.summits, t) * 100) / 84,
+                    ),
+                  )
+                : practice
+                  ? 100
+                  : (Math.max(0, 60 - Math.max(0, t)) * 100) / 60) + "%",
           }}
         />
-        {practice ? "Practice" : Math.ceil(60 - Math.max(t, 0)) + "s"}
+        {endless
+          ? "Lap " +
+            (ascent.summits + 1) +
+            " · Storm " +
+            Math.max(0, stormLine(ascent.summits, t)).toFixed(1) +
+            "m"
+          : practice
+            ? "Practice"
+            : Math.ceil(60 - Math.max(t, 0)) + "s"}
       </header>
       {mode === "replay" && (
         <button className="start" onClick={() => solo()}>
@@ -640,12 +687,16 @@ function App() {
             </div>
             <h1>SKYBOUND</h1>
             <b>60 SECONDS TO SUMMIT</b>
-            <p>One Mountain. One Minute. One Summit.</p>
+            <p>Endless · Stay above the storm. Dodge the rocks.</p>
             <div className="actions">
               <button className="gold" onClick={() => solo()}>
                 <Play fill="currentColor" />
                 Play Solo
               </button>
+              <div className="row">
+                <button onClick={() => solo(false, true)}>Endless</button>
+                <button onClick={() => solo(true)}>Practice</button>
+              </div>
               <div className="row">
                 <button onClick={() => page("Create Room")}>
                   <Users />
@@ -677,7 +728,9 @@ function App() {
         </>
       ) : mode === "lobby" ? (
         <Lobby />
-      ) : mode === "results" || mode === "practiceOver" ? (
+      ) : mode === "results" ||
+        mode === "practiceOver" ||
+        mode === "endlessOver" ? (
         <Results />
       ) : (
         <Hud />

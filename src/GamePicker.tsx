@@ -1,3 +1,4 @@
+import { RecordLine, useStats } from "./platform/Results";
 import { Award, Clock3, User, Users, Play, Crosshair } from "lucide-react";
 import summit from "../shots/after-menu.jpg";
 import "./picker.css";
@@ -157,12 +158,16 @@ export function GamePicker({
   earned: boolean;
   paused: boolean;
 }) {
+  const { data } = useStats();
   return (
     <div className="picker" data-paused={paused}>
       <div className="picker-kicker">
-        Cloud9 × JetBrains <span>Arcade Experience</span>
+        Cloud9 × JetBrains <span>Five games</span>
       </div>
-      <h2>Choose your game</h2>
+      <h2>Endless Arcade</h2>
+      <div className="record-caption">
+        Personal bests by mode · Casual scores are unverified
+      </div>
       <div className="game-deck">
         {[true, false].map((sky) => {
           const title = sky ? "Skybound" : "Signal Rush";
@@ -194,9 +199,18 @@ export function GamePicker({
                 </div>
                 <p>
                   {sky
-                    ? "One Mountain. One Minute. One Summit."
-                    : "React faster. Beat the clock. Earn your Cloud9 fan badge."}
+                    ? "Race to the summit or outrun the rising storm on successive climbs."
+                    : "Chase the fan badge or survive increasingly fast signals."}
                 </p>
+                <p>
+                  {sky
+                    ? "Arrows / WASD to climb · Space to jump"
+                    : "Tap the glowing tile before time runs out"}
+                </p>
+                <RecordLine
+                  data={data}
+                  game={sky ? "skybound" : "signal-rush"}
+                />
                 <div className="game-tags">
                   <span>
                     <User /> Solo
@@ -238,6 +252,8 @@ export function GamePicker({
             <h3>Cloudfall</h3>
             <div className="game-subtitle">60 Seconds to Core</div>
             <p>Spin the tower. Chain drops. Break through to the core.</p>
+            <p>Drag or use A / D to rotate</p>
+            <RecordLine data={data} game="cloudfall" />
             <div className="game-tags">
               <span>
                 <User /> Solo
@@ -270,6 +286,8 @@ export function GamePicker({
             <h3>CloudPulse</h3>
             <div className="game-subtitle">Endless Wave</div>
             <p>Ride the signal. Thread precision gates. Survive the rift.</p>
+            <p>Hold Space or touch to rise · Release to dive</p>
+            <RecordLine data={data} game="cloudpulse" />
             <div className="game-tags">
               <span>
                 <User /> Solo
@@ -302,6 +320,8 @@ export function GamePicker({
             <h3>CloudSlice</h3>
             <div className="game-subtitle">Slice, Flip &amp; Survive</div>
             <p>Flip over traps, slice fruit and unleash Cloud Rush.</p>
+            <p>Tap or press Space to flip · Three impulses per flight</p>
+            <RecordLine data={data} game="cloudslice" />
             <div className="game-tags">
               <span>
                 <User /> Solo

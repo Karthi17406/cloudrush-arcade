@@ -1,3 +1,4 @@
+import { statsRoutes } from "./arcade-stats.mjs";
 import express from "express";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -152,6 +153,7 @@ export function arena(
   api.use((req, res, next) =>
     req.guest ? next() : fail(res, "Sign in again", 401),
   );
+  const awardVerified = statsRoutes(api, db, clock);
   api.post("/logout", (req, res) => {
     run("DELETE FROM guest_sessions WHERE digest=?", req.digest);
     run(
@@ -315,6 +317,8 @@ export function arena(
           ? "tie"
           : a.player
         : null;
+    if (done && verified.length)
+      for (const entry of verified) awardVerified(entry.player);
     if (action !== "watch") notify(code);
     res.json({
       id: h.id,

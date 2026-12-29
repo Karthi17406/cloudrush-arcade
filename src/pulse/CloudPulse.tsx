@@ -1,3 +1,6 @@
+import { beginCasual, type Casual } from "../platform/casual";
+import { adapters } from "../platform/adapters";
+import { RunSummary } from "../platform/Results";
 import { records } from "../platform/guest";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -48,6 +51,8 @@ const sounds = {
 function controller() {
   return {
     run: newWave(),
+    casual: null as Casual | null,
+    elapsed: 0,
     checkpoint: newWave(),
     page: "menu" as Page,
     keys: new Set<string>(),
@@ -163,6 +168,13 @@ export default function CloudPulse({ back }: { back: () => void }) {
       set({ name: c.player });
       records().setItem("name", c.player);
     }
+    c.casual?.dispose();
+    c.casual = beginCasual(
+      "cloudpulse",
+      practice ? "practice" : "endless-arcade",
+    );
+    c.elapsed = 0;
+    c.casual.start();
     c.run = newWave(practice);
     c.run.emit = emit;
     c.checkpoint = { ...c.run };
@@ -181,6 +193,10 @@ export default function CloudPulse({ back }: { back: () => void }) {
   }
   function finish() {
     const s = c.run;
+    c.casual?.finish(
+      { ...adapters.cloudpulse(s), tick: c.elapsed },
+      s.dead ? "eliminated" : "retired",
+    );
     if (!s.practice) {
       c.record = s.score > c.best;
       if (c.record) {
@@ -282,6 +298,7 @@ export default function CloudPulse({ back }: { back: () => void }) {
         acc--;
         const n = s.cleared;
         advance(s, held);
+        c.elapsed++;
         c.net?.input(held);
         art.push(s);
         if (s.practice && n !== s.cleared)
@@ -291,6 +308,7 @@ export default function CloudPulse({ back }: { back: () => void }) {
             immune: s.ticks + Math.floor(RATE * 0.55),
           };
       }
+      c.casual?.advance({ ...adapters.cloudpulse(s), tick: c.elapsed });
       if (s.dead) {
         c.impact = now;
         acc = 0;
@@ -307,6 +325,7 @@ export default function CloudPulse({ back }: { back: () => void }) {
       cancelAnimationFrame(frame);
       abort.abort();
       c.net?.stop();
+      c.casual?.dispose();
       c.audio.dispose();
       c.art = null;
     };
@@ -478,6 +497,11 @@ export default function CloudPulse({ back }: { back: () => void }) {
                   {c.achievements.map((n) => clock(n * RATE)).join(" · ")}
                 </div>
               )}
+              <RunSummary
+                game="cloudpulse"
+                rank={c.rank}
+                retry={() => start(s.practice)}
+              />
               <button className="cp-primary" onClick={() => start(s.practice)}>
                 Play again
               </button>

@@ -1,3 +1,6 @@
+import { beginCasual, type Casual } from "./platform/casual";
+import { adapters } from "./platform/adapters";
+import { stormLine } from "./platform/arcadeRules";
 import { records } from "./platform/guest";
 import { rockfall } from "./rockfall";
 import { create } from "zustand";
@@ -42,6 +45,27 @@ export const sim = {
   stream: rockfall(0, rocks),
   shake: 0,
 };
+let run: Casual | undefined;
+export const ascent = {
+  summits: 0,
+  elapsed: 0,
+  bank: 0,
+  falls: 0,
+  crystals: 0,
+  storm: false,
+};
+function resetRun() {
+  run?.dispose();
+  run = undefined;
+  Object.assign(ascent, {
+    summits: 0,
+    elapsed: 0,
+    bank: 0,
+    falls: 0,
+    crystals: 0,
+    storm: false,
+  });
+}
 const tape: { p: P; t: number; taken: number[] }[] = [];
 let cursor = 0;
 export function replay() {
@@ -75,19 +99,29 @@ function clearControls() {
 }
 export function page(page: string) {
   clearControls();
-  set({ page, paused: !!page && ["solo", "practice"].includes(get().mode) });
+  const paused = !!page && ["solo", "practice", "endless"].includes(get().mode);
+  if (paused && run?.phase === "running") run.pause();
+  if (!paused && run?.phase === "paused") run.resume();
+  set({ page, paused });
 }
 export function home() {
+  resetRun();
   sock.emit("leave");
   sock.disconnect();
   page("");
   set({ mode: "menu", id: "solo", host: "", code: "" });
   history.replaceState(null, "", "/");
 }
-export function solo(practice = false) {
+export function solo(practice = false, endless = false) {
+  resetRun();
   tape.length = 0;
   sim.watch = 0;
   sim.stream = rockfall(crypto.getRandomValues(new Uint32Array(1))[0], rocks);
+  run = beginCasual(
+    "skybound",
+    endless ? "endless-arcade" : practice ? "practice" : "challenge",
+    sim.stream.seed,
+  );
   const { name, color } = get();
   sim.players = [player("solo", name || "Scout", color)];
   sim.focus = sim.players[0];
@@ -97,7 +131,7 @@ export function solo(practice = false) {
   acc = 0;
   prev = performance.now();
   page("");
-  set({ mode: practice ? "practice" : "solo", t: sim.t });
+  set({ mode: endless ? "endless" : practice ? "practice" : "solo", t: sim.t });
 }
 export function enter(join: boolean) {
   if (join && !get().code.trim()) return notice("Enter the six-digit code");
@@ -146,6 +180,26 @@ sock.on("room", (r) => {
   sim.players = r.players;
   sim.t = r.t;
   sim.taken = r.taken;
+  if (changed && r.phase === "lobby") resetRun();
+  if (changed && r.phase === "race") {
+    resetRun();
+    run = beginCasual("skybound", "team", r.seed ?? 0);
+  }
+  const racer = sim.players.find((p) => p.id === get().id);
+  if (racer && run?.config.mode === "team" && r.t >= 0) {
+    if (run.phase === "ready") run.start();
+    const shot = adapters.skybound(
+      racer,
+      Math.min(60, racer.finish || racer.out || r.t),
+      score(racer),
+    );
+    run.advance(shot);
+    if (r.phase === "results")
+      run.finish(
+        shot,
+        racer.finish ? "completed" : racer.out ? "eliminated" : "deadline",
+      );
+  }
   if (changed) {
     sim.focus = sim.players.find((p) => p.id === get().id) || sim.players[0];
     page("");
@@ -159,7 +213,12 @@ export function send(action: string) {
   sock.emit(action, get().color);
 }
 window.onkeydown = (e) => {
-  if (document.querySelector(".cloudrush-landing, .cf, .cp")) return;
+  if (
+    document.querySelector(
+      ".cloudrush-landing, .cf, .cp, .cs, .arena, dialog[open]",
+    )
+  )
+    return;
   if (e.code === "Escape") {
     page(get().page ? "" : "Settings");
     return;
@@ -269,11 +328,12 @@ export function frame() {
     }
     return;
   }
-  if (paused || !["solo", "practice"].includes(mode)) return;
+  if (paused || !["solo", "practice", "endless"].includes(mode)) return;
   acc += dt;
   while (acc >= 1 / 60) {
     acc -= 1 / 60;
     sim.t += 1 / 60;
+    if (sim.t >= 0 && run?.phase === "ready") run.start();
     const k = input();
     step(
       me,
@@ -284,12 +344,52 @@ export function frame() {
       sim.taken,
       sim.stream,
     );
+    if (mode === "endless" && me.finish) {
+      ascent.bank += score(me);
+      ascent.elapsed += sim.t;
+      ascent.summits++;
+      ascent.crystals += me.crystals;
+      ascent.falls += me.falls;
+      sim.t = 0;
+      sim.taken = [];
+      sim.stream = rockfall((sim.stream.seed + 0x9e3779b9) >>> 0, rocks);
+      Object.assign(me, player("solo", me.name, me.color));
+      notice("Summit " + ascent.summits + " cleared · Faster storm!");
+    }
+    if (
+      mode === "endless" &&
+      !me.out &&
+      me.y <= stormLine(ascent.summits, sim.t) &&
+      sim.t >= 6
+    ) {
+      ascent.storm = true;
+      me.out = sim.t;
+    }
+    const shot = adapters.skybound(
+      me,
+      ascent.elapsed + (mode === "solo" ? Math.min(60, sim.t) : sim.t),
+      ascent.bank + score(me),
+      ascent.summits,
+      ascent.crystals,
+    );
+    shot.metrics.falls += ascent.falls;
+    run?.advance(shot);
     if (
       mode === "solo" &&
       ((sim.t >= 0 && sim.t >= tape.length * 0.1) || me.finish || me.out)
     )
       tape.push({ p: { ...me }, t: sim.t, taken: [...sim.taken] });
     if (me.out || me.finish || (sim.t >= 60 && mode === "solo")) {
+      run?.finish(
+        shot,
+        me.out ? "eliminated" : me.finish ? "completed" : "deadline",
+        mode === "solo" ? tape.length : undefined,
+      );
+      if (mode === "endless") {
+        page("");
+        set({ mode: "endlessOver", t: sim.t });
+        return;
+      }
       if (mode === "practice") {
         if (me.out) {
           page("");

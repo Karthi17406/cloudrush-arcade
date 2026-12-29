@@ -1,6 +1,7 @@
 export type GameId =
   "skybound" | "signal-rush" | "cloudfall" | "cloudpulse" | "cloudslice";
 export type Mode =
+  | "team"
   | "challenge"
   | "endless-arcade"
   | "championship"

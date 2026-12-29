@@ -1,3 +1,6 @@
+import { beginCasual, type Casual } from "../platform/casual";
+import { adapters } from "../platform/adapters";
+import { RunSummary } from "../platform/Results";
 import { records } from "../platform/guest";
 import { useEffect, useReducer, useRef, useState } from "react";
 import {
@@ -49,6 +52,7 @@ export default function CloudSlice() {
       fx: sound(),
       tap: 0,
       rank: "",
+      casual: null as Casual | null,
       name: records().getItem("sliceName") || "",
       board: [] as { name: string; score: number }[],
       message: "",
@@ -61,6 +65,7 @@ export default function CloudSlice() {
     refresh();
   };
   function start() {
+    g.casual?.dispose();
     g.upload?.close();
     g.upload = null;
     g.tap = 0;
@@ -76,6 +81,8 @@ export default function CloudSlice() {
   function flip() {
     if (g.mode === "ready") {
       g.fx.unlock();
+      g.casual = beginCasual("cloudslice", "endless-arcade", g.s.initialSeed);
+      g.casual.start();
       g.upload = upload(g.s, g.name.trim() || "Guest", (msg) => {
           g.rank = msg;
           refresh();
@@ -88,11 +95,13 @@ export default function CloudSlice() {
     if (g.mode === "ready") return mode("menu");
     if (g.mode === "play") {
       g.tap = 0;
+      g.casual?.pause();
       g.fx.pause();
       mode("pause");
     } else if (g.mode === "pause") {
       g.fx.unlock();
       g.settings = false;
+      g.casual?.resume();
       mode("play");
     }
   }
@@ -162,7 +171,9 @@ export default function CloudSlice() {
           debt -= 1 / RATE;
         }
         g.fx.update();
+        g.casual?.advance(adapters.cloudslice(s));
         if(s.dead){
+          g.casual?.finish(adapters.cloudslice(s), "eliminated");
           const prior=profile()
           g.record=s.score>prior.best
           g.account=save({...prior,best:Math.max(s.score,prior.best),coins:prior.coins+s.coins+s.score})
@@ -222,6 +233,7 @@ export default function CloudSlice() {
       window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", hide);
       g.upload?.close();
+      g.casual?.dispose();
       g.fx.close();
       view.dispose();
     };
@@ -468,6 +480,7 @@ export default function CloudSlice() {
               <div>Best {account.best.toLocaleString()} {g.rank}</div>
               <div>{s.sliced} sliced · {Math.floor(s.x)} m · Max combo {s.best}</div>
               <div>Survived {Math.floor(seconds/60)}m {seconds%60}s · +{s.score+s.coins} coins</div>
+              <RunSummary game="cloudslice" rank={g.rank} retry={start}/>
               <button className="cs-primary" onClick={start}>Play Again</button>
               <button onClick={() => mode("menu")}>Menu</button>
               {rank}

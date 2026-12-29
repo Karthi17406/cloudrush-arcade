@@ -4,6 +4,7 @@ export let guest: Guest | null = null;
 export async function request<T>(path: string, body?: object): Promise<T> {
   const response = await fetch("/arena/" + path, {
     cache: "no-store",
+    keepalive: path === "runs",
     headers: {
       "X-Arena": "1",
       "Content-Type": "application/json",

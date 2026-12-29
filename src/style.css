@@ -736,3 +736,12 @@ footer .low span,
   box-shadow: inset 0 0 68px #c0252377;
   animation: pulse 0.7s infinite alternate;
 }
+@media (max-width: 750px) {
+  .hud header.storm-clock {
+    font: 800 15px/1.25 Nunito, sans-serif;
+    padding: 8px;
+    top: 60px;
+    left: auto;
+    right: 10px;
+  }
+}
