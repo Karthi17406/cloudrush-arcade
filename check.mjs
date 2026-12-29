@@ -15,8 +15,9 @@ async function open(path = "") {
     errors.push(e);
   });
   await patterns(p, [44]);
-  await p.goto(url + path);
-  if (!new URL(p.url()).searchParams.get("room")) await click(p, "EXPLORE GAMES");
+  await p.goto(url + (path || "/#games"));
+  if (!new URL(p.url()).searchParams.get("room"))
+    await click(p, "Play now — Skybound");
   await p.waitForSelector("canvas");
   return p;
 }

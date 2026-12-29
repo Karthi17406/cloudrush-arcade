@@ -18,4 +18,9 @@ else
       })
     ).middlewares,
   );
-http.listen(Number(process.env.PORT || 5175), "0.0.0.0");
+const check = process.send && process.argv.includes("--check");
+if (check) {
+  http.once("listening", () => process.send(http.address().port));
+  process.once("disconnect", () => process.exit());
+}
+http.listen(Number(process.env.PORT || 5175), check ? "127.0.0.1" : "0.0.0.0");

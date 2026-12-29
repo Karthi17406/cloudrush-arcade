@@ -10,10 +10,19 @@ try {
   p.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text().slice(0, 300));
   });
-  await p.goto(process.env.URL || "http://localhost:5175");
+  await p.goto((process.env.URL || "http://localhost:5175") + "/#games");
+  await p
+    .getByRole("button", { name: "Play now — Skybound", exact: true })
+    .click();
   const shot = async (name) => {
     await p.screenshot({
-      path: "shots/" + process.argv[2] + "-" + name + ".jpg",
+      path:
+        (process.env.SHOT_DIR || "shots") +
+        "/" +
+        process.argv[2] +
+        "-" +
+        name +
+        ".jpg",
       quality: 90,
     });
   };

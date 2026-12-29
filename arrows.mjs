@@ -8,7 +8,10 @@ const browser = await chromium.launch({
 try {
   const p = await browser.newPage();
   await patterns(p, [44]);
-  await p.goto(process.env.URL || "http://localhost:5175");
+  await p.goto((process.env.URL || "http://localhost:5175") + "/#games");
+  await p
+    .getByRole("button", { name: "Play now — Skybound", exact: true })
+    .click();
   await p.getByText("Play Solo", { exact: true }).click();
   await p.mouse.click(620, 310);
   await p.mouse.move(620, 310);

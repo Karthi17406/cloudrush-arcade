@@ -10,7 +10,10 @@ try {
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   await patterns(p, [1, 44]);
-  await p.goto(process.env.URL || "http://localhost:5175");
+  await p.goto((process.env.URL || "http://localhost:5175") + "/#games");
+  await p
+    .getByRole("button", { name: "Play now — Skybound", exact: true })
+    .click();
   await p.getByText("Play Solo", { exact: true }).click();
   await p.keyboard.down("ArrowUp");
   await p.locator(".hazard").waitFor();
