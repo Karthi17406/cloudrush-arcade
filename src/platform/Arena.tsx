@@ -3,7 +3,10 @@ import { set } from "../client";
 import { io } from "socket.io-client";
 import { ArrowLeft, Check, ChevronRight, ShieldCheck } from "lucide-react";
 import { changes, activate, guest, request, type Guest } from "./guest";
-import type { Config } from "./lifecycle";
+import { titles } from "./arcadeRules";
+import { HeatPlay } from "./HeatPlay";
+import { officialRules, type OfficialConfig } from "./competition";
+import type { Config, GameId } from "./lifecycle";
 import Cloudfall from "../cloudfall/Cloudfall";
 import "./arena.css";
 
@@ -18,6 +21,9 @@ type Entry = Omit<Guest, "id"> & {
   score: number | null;
   ticks: number;
   provisional: number;
+  reason: string | null;
+  metrics: Record<string, number> | null;
+  points: number | null;
 };
 type Heat = {
   id: string;
@@ -27,13 +33,14 @@ type Heat = {
   expires: number;
   done: boolean;
   winner: string | null;
-  config: Omit<Config, "sessionId" | "attemptId" | "playerId">;
+  config: OfficialConfig & Omit<Config, "sessionId" | "attemptId" | "playerId">;
   entries: Entry[];
 };
 const broadcast = () => {
   changes.postMessage("changed");
 };
 export default function Arena() {
+  const [selected, select] = useState<GameId>("cloudfall");
   const [person, setPerson] = useState(guest);
   const [editing, edit] = useState(!guest),
     [name, rename] = useState(guest?.name || ""),
@@ -46,7 +53,9 @@ export default function Arena() {
     [busy, lock] = useState(false);
   const [code, setCode] = useState(""),
     [heat, update] = useState<Heat | null>(null),
-    [history, list] = useState<{ code: string; score: number | null }[]>([]);
+    [history, list] = useState<
+      { game: GameId; code: string; score: number | null }[]
+    >([]);
   const [game, launch] = useState<{ config: Config; origin: number } | null>(
     null,
   );
@@ -176,32 +185,41 @@ export default function Arena() {
   if (game && heat && mine)
     return (
       <>
-        <Cloudfall
-          back={home}
-          competition={{
-            ...game,
-            submit: (inputs) => {
-              pending.current = {
-                inputs: Array.from(inputs),
-                config: heat.config,
-                attemptId: game.config.attemptId,
-              };
-              void submit();
-            },
-          }}
-          onChallengeEvent={(event) => {
-            if (
-              event.type === "progress" &&
-              performance.now() - lastProgress.current > 500
-            ) {
-              lastProgress.current = performance.now();
-              request("heat/" + heat.code + "/progress", {
-                attemptId: game.config.attemptId,
-                score: event.snapshot.score,
-              }).catch(() => {});
-            }
-          }}
-        />
+        {heat.config.game !== "cloudfall" ? (
+          <HeatPlay
+            {...game}
+            code={heat.code}
+            rules={heat.config}
+            complete={(body) => act(heat.code, "finish", body)}
+          />
+        ) : (
+          <Cloudfall
+            back={home}
+            competition={{
+              ...game,
+              submit: (inputs) => {
+                pending.current = {
+                  inputs: Array.from(inputs),
+                  config: heat.config,
+                  attemptId: game.config.attemptId,
+                };
+                void submit();
+              },
+            }}
+            onChallengeEvent={(event) => {
+              if (
+                event.type === "progress" &&
+                performance.now() - lastProgress.current > 500
+              ) {
+                lastProgress.current = performance.now();
+                request("heat/" + heat.code + "/progress", {
+                  attemptId: game.config.attemptId,
+                  score: event.snapshot.score,
+                }).catch(() => {});
+              }
+            }}
+          />
+        )}
         <div className="arena-live">
           {heat.code} · Provisional {mine.provisional} · {other?.name}{" "}
           {other?.score ?? other?.provisional}{" "}
@@ -338,7 +356,10 @@ export default function Arena() {
           </article>
         ) : heat ? (
           <article>
-            <small>CLOUDFALL　 /　 60 SEC</small>
+            <small>
+              {titles[heat.config.game]}　 /　{" "}
+              {heat.config.durationTicks / heat.config.tickRate} SEC
+            </small>
             <h1 aria-live="polite">
               {heat.done
                 ? winner
@@ -364,7 +385,10 @@ export default function Arena() {
                     </b>
                     <br />
                     {e.status === "verified" ? (
-                      <span>✓ Verified · {(e.ticks / 120).toFixed(2)}s</span>
+                      <span>
+                        ✓ Verified ·{" "}
+                        {(e.ticks / heat.config.tickRate).toFixed(2)}s
+                      </span>
                     ) : e.status === "waiting" ? (
                       e.ready ? (
                         "Ready"
@@ -376,6 +400,21 @@ export default function Arena() {
                     ) : (
                       e.status
                     )}{" "}
+                    {e.metrics && (
+                      <div className="verified-metrics">
+                        {e.reason} · {e.points} / 1000 championship points
+                        <br />
+                        {Object.entries(e.metrics)
+                          .map(([k, v]) =>
+                            k === "reactionMs"
+                              ? v
+                                ? v + " ms avg"
+                                : "No timed hits"
+                              : v + " " + (k === "accuracy" ? "% accuracy" : k),
+                          )
+                          .join(" · ")}
+                      </div>
+                    )}
                     {!e.online && !heat.done && " · Offline"}
                   </div>
                   <strong>
@@ -389,8 +428,8 @@ export default function Arena() {
               );
             })}
             <p>
-              Highest verified score wins. Fewer ticks break a tie. Equal scores
-              and ticks share the result.
+              {officialRules[heat.config.game]} Highest verified game score
+              wins. Exact ties stand.
             </p>
             {!heat.done &&
               (!mine && !heat.start && heat.entries.length < 2 ? (
@@ -431,7 +470,7 @@ export default function Arena() {
                 <button onClick={() => edit(true)}>Edit profile</button>
               </div>
               <h1>
-                Cloudfall <span>1v1</span>
+                Competition <span>1v1</span>
               </h1>
               <form
                 onSubmit={(e) => {
@@ -465,13 +504,27 @@ export default function Arena() {
                     void perform(async () => {
                       const { code } = await request<{ code: string }>(
                         "create",
-                        { key },
+                        { key, game: selected },
                       );
                       setKey("");
                       await act(code, "watch");
                     });
                   }}
                 >
+                  <label>
+                    Competition game
+                    <select
+                      value={selected}
+                      onChange={(e) => select(e.target.value as GameId)}
+                    >
+                      {(Object.keys(officialRules) as GameId[]).map((g) => (
+                        <option value={g} key={g}>
+                          {titles[g]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p>{officialRules[selected]}</p>
                   <label>
                     Organizer key
                     <input
@@ -494,7 +547,7 @@ export default function Arena() {
                       key={h.code}
                       onClick={() => perform(() => act(h.code, "watch"))}
                     >
-                      {h.code} ·{" "}
+                      {titles[h.game]} · {h.code} ·{" "}
                       {h.score === null
                         ? "View heat"
                         : h.score + " verified points"}

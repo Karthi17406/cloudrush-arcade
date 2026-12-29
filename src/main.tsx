@@ -147,7 +147,7 @@ function Props({ t }: { t: number }) {
     </>
   );
 }
-function Scene({ menu }: { menu: boolean }) {
+export function Scene({ menu }: { menu: boolean }) {
   const { quality, t, color } = useUI();
   return (
     <Canvas
@@ -520,7 +520,7 @@ function Results() {
     </section>
   );
 }
-function Hud() {
+export function Hud() {
   const { id, t, mode } = useUI(),
     p = sim.players.find((p) => p.id === id)!;
   if (!p) return null;
@@ -571,7 +571,7 @@ function Hud() {
       )}
       <aside>
         <strong>
-          <span>#{rank().indexOf(p) + 1}</span>{" "}
+          <span>{mode === "official" ? "Live" : "#" + (rank().indexOf(p) + 1)}</span>{" "}
           {score(p) + (endless ? ascent.bank : 0)} <em>PTS</em>
         </strong>
         <Flag size={16} /> {Math.max(0, p.y).toFixed(1)} / 84 m
@@ -625,7 +625,9 @@ function Hud() {
           Start 60s run
         </button>
       )}
-      {!practice && t < 0.8 && <h1>{t < 0 ? Math.ceil(-t) : "CLIMB!"}</h1>}
+      {!practice && mode !== "official" && t < 0.8 && (
+        <h1>{t < 0 ? Math.ceil(-t) : "CLIMB!"}</h1>
+      )}
       {rock && !p.finish && (
         <div className="hazard">
           ⚠ ROCKFALL ·

@@ -1,24 +1,10 @@
 import { statsRoutes } from "./arcade-stats.mjs";
 import express from "express";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
-import { replay, SEED, HZ, LIMIT } from "./src/cloudfall/engine.ts";
-
+import { competitionRules, deadline, verification } from "./competition.mjs";
 const token = () => randomBytes(24).toString("base64url");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const day = 86400000;
-const rules = {
-  game: "cloudfall",
-  mode: "challenge",
-  seed: SEED,
-  tickRate: HZ,
-  durationTicks: LIMIT,
-  rulesVersion: "1",
-  engineVersion: "1",
-  inputFormat: "int8-turn-v1",
-  allowPause: false,
-  allowRetirement: false,
-};
 function migrate(db) {
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -43,6 +29,7 @@ export function arena(
   organizer = process.env.ARENA_KEY,
 ) {
   migrate(db);
+  const verifier = verification(db, clock);
   const api = express.Router();
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const one = (sql, ...args) => db.prepare(sql).get(...args);
@@ -155,6 +142,11 @@ export function arena(
   );
   const awardVerified = statsRoutes(api, db, clock);
   api.post("/logout", (req, res) => {
+    for (const e of all(
+      "SELECT id FROM heat_entries WHERE player=? AND status='running'",
+      req.guest.id,
+    ))
+      verifier.clear(e.id);
     run("DELETE FROM guest_sessions WHERE digest=?", req.digest);
     run(
       "UPDATE heat_entries SET status='abandoned' WHERE player=? AND status='running'",
@@ -170,6 +162,8 @@ export function arena(
   api.post("/create", (req, res) => {
     if (!organizer || req.body.key !== organizer)
       return fail(res, "Organizer key required", 403);
+    const rules = competitionRules(req.body.game);
+    if (!rules) return fail(res, "Unsupported competition game");
     const code = randomBytes(4).toString("hex").toUpperCase();
     run(
       "INSERT INTO heats(id,code,created,rules) VALUES(?,?,?,?)",
@@ -183,7 +177,7 @@ export function arena(
   api.get("/history", (req, res) =>
     res.json(
       all(
-        "SELECT h.code,r.score FROM heats h JOIN heat_entries e ON e.heat=h.id LEFT JOIN heat_results r ON r.attempt=e.id WHERE e.player=? ORDER BY h.created DESC LIMIT 10",
+        "SELECT h.code,json_extract(h.rules,'$.game') game,r.score FROM heats h JOIN heat_entries e ON e.heat=h.id LEFT JOIN heat_results r ON r.attempt=e.id WHERE e.player=? ORDER BY h.created DESC LIMIT 10",
         req.guest.id,
       ),
     ),
@@ -194,18 +188,23 @@ export function arena(
       h = one("SELECT * FROM heats WHERE code=?", code);
     if (!h) return fail(res, "Heat not found", 404);
     const player = req.guest.id;
+    const config = JSON.parse(h.rules),
+      windowMs = deadline(config) + 5000;
     const entries = () =>
       all(
-        "SELECT e.*,r.score,r.ticks,r.reason FROM heat_entries e LEFT JOIN heat_results r ON e.id=r.attempt WHERE heat=? ORDER BY e.rowid",
+        "SELECT e.*,r.score,r.ticks,r.reason,d.metrics,d.points,coalesce(d.tie,r.ticks) tie FROM heat_entries e LEFT JOIN heat_results r ON e.id=r.attempt LEFT JOIN heat_details d ON d.attempt=e.id WHERE heat=? ORDER BY e.rowid",
         h.id,
       );
-    // Allow five seconds for delivery after the 60-second simulation.
-    const expiry = h.start ? h.start + 65000 : h.created + 15 * 60000;
-    if (now >= expiry)
+    // Allow five seconds for delivery after each game deadline.
+    const expiry = h.start ? h.start + windowMs : h.created + 15 * 60000;
+    if (now >= expiry) {
+      for (const e of entries())
+        if (e.status === "running") verifier.clear(e.id);
       run(
         "UPDATE heat_entries SET status='expired' WHERE heat=? AND status IN ('running','waiting')",
         h.id,
       );
+    }
     if (!h.start)
       run(
         "UPDATE heat_entries SET ready=0 WHERE heat=? AND seen<=? AND ready=1",
@@ -253,6 +252,7 @@ export function arena(
           }
         }
       } else if (action === "leave") {
+        verifier.clear(me.id);
         if (me.status === "waiting")
           run("DELETE FROM heat_entries WHERE id=?", me.id);
         if (me.status === "running")
@@ -261,27 +261,32 @@ export function arena(
         if (!h.start || me.status !== "running")
           return fail(res, "Attempt unavailable", 409);
         if (now < h.start) return fail(res, "Countdown active", 409);
-        const { attemptId, inputs, config, score } = req.body;
+        const { attemptId, score } = req.body;
         if (attemptId !== me.id) return fail(res, "Wrong attempt", 403);
-        if (action === "progress") {
+        if (action === "progress" && config.game === "cloudfall") {
           if (!Number.isSafeInteger(score) || score < 0 || score > 100000)
             return fail(res, "Invalid progress");
           run("UPDATE heat_entries SET provisional=? WHERE id=?", score, me.id);
-        } else if (action === "finish") {
-          if (
-            !isDeepStrictEqual(config, JSON.parse(h.rules)) ||
-            !isDeepStrictEqual(config, rules) ||
-            score !== undefined ||
-            !Array.isArray(inputs) ||
-            !inputs.length ||
-            inputs.length > LIMIT ||
-            inputs.some((t) => !Number.isInteger(t) || Math.abs(t) > 127)
-          )
-            return fail(res, "Invalid replay or rules", 422);
-          const result = replay("challenge", SEED, inputs);
-          // Tolerate 100 ms of start-time estimation error, never accept a future run.
-          if (!result || result.tick * 1000 > (now - h.start + 100) * HZ)
-            return fail(res, "Incomplete or premature replay", 422);
+        } else if (action === "input" || action === "finish") {
+          const result = verifier.check(
+            me.id,
+            config,
+            req.body,
+            now - h.start,
+            action === "finish",
+          );
+          if (!result)
+            return fail(res, "Invalid, out-of-order or mistimed replay", 422);
+          if (action === "input") {
+            run(
+              "UPDATE heat_entries SET provisional=?,seen=? WHERE id=?",
+              result.score,
+              now,
+              me.id,
+            );
+            notify(code);
+            return res.json({ accepted: true });
+          }
           db.exec("BEGIN IMMEDIATE");
           try {
             run(
@@ -289,10 +294,18 @@ export function arena(
               me.id,
               result.score,
               result.tick,
-              result.end,
-              Buffer.from(inputs),
+              result.reason,
+              result.data,
               now,
             );
+            run(
+              "INSERT INTO heat_details VALUES(?,?,?,?)",
+              me.id,
+              JSON.stringify(result.metrics),
+              result.points,
+              result.tie,
+            );
+            verifier.clear(me.id);
             run("UPDATE heat_entries SET status='verified' WHERE id=?", me.id);
             db.exec("COMMIT");
           } catch (e) {
@@ -309,11 +322,11 @@ export function arena(
       now >= expiry || (!!h.start && rows.every((e) => e.status !== "running"));
     const verified = rows
       .filter((e) => e.status === "verified")
-      .sort((a, b) => b.score - a.score || a.ticks - b.ticks);
+      .sort((a, b) => b.score - a.score || a.tie - b.tie);
     const [a, b] = verified;
     const winner =
       done && a
-        ? b && a.score === b.score && a.ticks === b.ticks
+        ? b && a.score === b.score && a.tie === b.tie
           ? "tie"
           : a.player
         : null;
@@ -325,8 +338,8 @@ export function arena(
       code,
       start: h.start,
       now,
-      expires: h.start ? h.start + 65000 : expiry,
-      config: JSON.parse(h.rules),
+      expires: h.start ? h.start + windowMs : expiry,
+      config,
       done,
       winner,
       entries: rows.map(
@@ -342,6 +355,8 @@ export function arena(
           score,
           ticks,
           reason,
+          metrics,
+          points,
           provisional,
         }) => ({
           player: p,
@@ -354,6 +369,8 @@ export function arena(
           score,
           ticks,
           reason,
+          metrics: metrics ? JSON.parse(metrics) : null,
+          points,
           provisional,
           attemptId: p === player ? id : undefined,
         }),

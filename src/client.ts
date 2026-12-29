@@ -92,7 +92,7 @@ export function steer(pointer: number, direction?: string) {
   else pad.delete(pointer);
 }
 let drag: { id: number; x: number; y: number } | undefined;
-function clearControls() {
+export function clearControls() {
   drag = undefined;
   keys.clear();
   pad.clear();
@@ -213,9 +213,10 @@ export function send(action: string) {
   sock.emit(action, get().color);
 }
 window.onkeydown = (e) => {
+  if (get().mode === "official" && ["Escape", "Tab"].includes(e.code)) return;
   if (
     document.querySelector(
-      ".cloudrush-landing, .cf, .cp, .cs, .arena, dialog[open]",
+      ".cloudrush-landing, .cf, .cp, .cs, .arena, .heat-play:not([data-game=skybound]), dialog[open]",
     )
   )
     return;
@@ -273,7 +274,7 @@ export const orbitControls: React.HTMLAttributes<HTMLDivElement> = {
 function finishDrag(e: React.PointerEvent<HTMLDivElement>) {
   if (drag?.id === e.pointerId) drag = undefined;
 }
-function input() {
+export function input() {
   const buttons = [...pad.values()];
   const pressed = (letter: string, direction: string) =>
     Number(

@@ -1,3 +1,7 @@
+import { simulation } from "./src/platform/competition.ts";
+import { scored } from "./championship-scoring.mjs";
+import { competitionRules, deadline, targetSequence } from "./competition.mjs";
+import { guide, LENGTH } from "./src/pulse/wave.ts";
 import { test, expect, beforeEach, afterEach } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import express from "express";
@@ -84,11 +88,11 @@ test("credential-bound profiles persist, rotate and reject impersonation", async
       .some((g) => g.recovery === recovery),
   ).toBe(false);
 });
-async function heat() {
+async function heat(game = "cloudfall") {
   const [a, b, c] = [client(), client(), client()];
   for (const x of [a, b, c]) await x.send("profile", profile);
-  await a.send("create", { key: "bad" }, 403);
-  const { code } = await a.send("create", { key: "organizer" });
+  await a.send("create", { key: "bad", game }, 403);
+  const { code } = await a.send("create", { key: "organizer", game });
   const call = (x, action, data = {}, status) =>
     x.send("heat/" + code + "/" + action, data, status);
   const first = await call(a, "join");
@@ -220,7 +224,7 @@ test("migration preserves legacy runs and never publishes competition scores to 
     ).toBe(300);
     expect(
       legacy.prepare("SELECT count(*) n FROM arena_migrations").get().n,
-    ).toBe(2);
+    ).toBe(3);
     board(app, db);
     const { a, h, call, one } = await heat();
     now = h.start + 6000;
@@ -364,4 +368,217 @@ test("invalid casual results are rejected, AP is recalculated and heat records s
   expect(stats.totals.played).toBe(1);
   expect((await a.send("stats")).awards).toEqual(stats.awards);
   expect((await b.send("stats")).awards).toEqual([]);
+});
+
+function replayBatches(config, alternate = false) {
+  if (config.game === "signal-rush") {
+    const taps = [
+      { ms: alternate ? 500 : 300, cell: config.targets[0] },
+      { ms: 1250, cell: (config.targets[1] + 1) % 9 },
+    ];
+    return [
+      ...taps.map((tap, at) => ({ at, inputs: [tap], ms: tap.ms + 40 })),
+      { at: 2, inputs: [], ms: 15000, final: true },
+    ];
+  }
+  const sim = simulation(config),
+    batches = [];
+  while (!sim.done) {
+    const at = sim.tick,
+      inputs = [];
+    while (!sim.done && inputs.length < config.tickRate / 2) {
+      const v =
+        config.game === "skybound"
+          ? alternate
+            ? 360
+            : 782
+          : config.game === "cloudslice"
+            ? +(sim.tick % (alternate ? 80 : 138) === 0)
+            : +alternate;
+      sim.apply(v);
+      inputs.push(v);
+    }
+    batches.push({
+      at,
+      inputs,
+      ms: Math.ceil((1000 * sim.tick) / config.tickRate),
+      final: sim.done,
+    });
+  }
+  return batches;
+}
+for (const game of ["cloudpulse", "cloudslice", "signal-rush", "skybound"]) {
+  test(
+    game +
+      " enforces attempt ownership, ordered input, expiry and server rules",
+    async () => {
+      const { a, b, c, h, call, one } = await heat(game);
+      const { config } = h;
+      expect(config.game).toBe(game);
+      expect(h.expires).toBe(h.start + deadline(config) + 5000);
+      const [first] = replayBatches(config);
+      const payload = { ...one, at: 0, inputs: first.inputs };
+      await call(a, "input", payload, 409);
+      now = h.start;
+      await call(a, "finish", payload, 422);
+      await call(a, "input", payload, 422);
+      now += first.ms;
+      for (const challenger of [b, c])
+        await call(challenger, "input", payload, 403);
+      for (const change of [
+        { at: 1 },
+        { score: 9999 },
+        { inputs: [-1] },
+        { config: { ...config, seed: -1 } },
+        { config: { ...config, scoring: { ...config.scoring, benchmark: 1 } } },
+      ])
+        await call(a, "input", { ...payload, ...change }, 422);
+      await call(a, "input", payload);
+      await call(a, "input", payload, 422);
+      now = h.start + 9000;
+      expect((await call(a, "watch")).entries[1].online).toBe(false);
+      now = h.expires;
+      await call(a, "finish", payload, 410);
+      expect(await call(a, "watch")).toMatchObject({
+        done: true,
+        winner: null,
+        entries: [{ status: "expired" }, { status: "expired" }],
+      });
+      expect(db.prepare("SELECT count(*) n FROM heat_streams").get().n).toBe(0);
+    },
+  );
+  for (const alternate of [false, true])
+    test(
+      game +
+        (alternate ? " awards best performance" : " shares exact ties") +
+        " across restart",
+      async () => {
+        const { a, b, h, call, one, two } = await heat(game);
+        const batches = [one, two]
+          .flatMap((p, i) =>
+            replayBatches(h.config, i && alternate).map(
+              ({ ms, at, inputs, final }) => ({
+                ms,
+                payload: { ...p, at, inputs },
+                final,
+                x: i ? b : a,
+              }),
+            ),
+          )
+          .sort((a, b) => a.ms - b.ms);
+        let result;
+        for (const [i, { ms, payload, final, x }] of batches.entries()) {
+          now = h.start + ms;
+          if (i === 1) {
+            await stop();
+            await start();
+          }
+          if (final) {
+            await call(x, "finish", { ...payload, score: 50000 }, 422);
+            result = await call(x, "finish", payload);
+            await call(x, "finish", payload, 409);
+          } else await call(x, "input", payload);
+        }
+        const [left, right] = result.entries;
+        expect(result.done).toBe(true);
+        for (const e of result.entries) {
+          expect(e.status).toBe("verified");
+          expect(e.points).toBe(
+            Math.min(
+              1000,
+              Math.round((e.score * 1000) / h.config.scoring.benchmark),
+            ),
+          );
+          if (game === "signal-rush")
+            expect(e.metrics).toMatchObject({
+              hits: 1,
+              wrong: 1,
+              missed: 13,
+              accuracy: 7,
+            });
+        }
+        if (!alternate) expect(result.winner).toBe("tie");
+        else if (game === "signal-rush")
+          expect(result.winner).toBe(left.player);
+        else {
+          const diff = left.score - right.score || left.ticks - right.ticks;
+          expect(result.winner).toBe(
+            diff > 0 ? left.player : diff < 0 ? right.player : "tie",
+          );
+        }
+        await stop();
+        await start();
+        expect(await call(a, "watch")).toMatchObject({
+          winner: result.winner,
+          entries: result.entries.map(({ score, points, metrics }) => ({
+            score,
+            points,
+            metrics,
+          })),
+        });
+        expect(db.prepare("SELECT count(*) n FROM heat_results").get().n).toBe(
+          2,
+        );
+      },
+    );
+}
+test("Signal rejects impossible taps, duplicates, late and future events", async () => {
+  const { a, h, one, call } = await heat("signal-rush");
+  const tap = (ms, cell = 2, status = 422, at = 0) =>
+    call(a, "input", { ...one, at, inputs: [{ ms, cell }] }, status);
+  now = h.start + 500;
+  for (const ms of [50, 100, 600, 500.5]) await tap(ms);
+  await tap(500, 9);
+  await tap(500, 1, 200);
+  now += 200;
+  await tap(700, 2, 422, 1);
+});
+test("v1 points cap at the server benchmark and summit finishes win survival ties", () => {
+  expect(competitionRules("fake")).toBeNull();
+  const c = competitionRules("skybound");
+  const run = { score: 4000, tick: 3600, reason: "deadline" };
+  expect(scored(c, run).points).toBe(1000);
+  expect(scored(c, { ...run, reason: "summit" }).tie).toBeLessThan(
+    scored(c, run).tie,
+  );
+});
+test("Signal schedules are reproducible and adjacent targets always move", () => {
+  const config = competitionRules("signal-rush");
+  expect(targetSequence(config.seed)).toEqual(config.targets);
+  expect(config.targets).toHaveLength(15);
+  expect(
+    config.targets.every((n, i, a) => n >= 0 && n <= 8 && n !== a[i - 1]),
+  ).toBe(true);
+});
+test("CloudPulse full course verifies native distance, fragments and the exact deadline", async () => {
+  const { a, b, h, one, call } = await heat("cloudpulse");
+  await call(b, "leave");
+  const sim = simulation(h.config),
+    wave = sim.pulse;
+  let result;
+  while (!sim.done) {
+    const at = sim.tick,
+      inputs = [];
+    while (!sim.done && inputs.length < 120) {
+      const held =
+        wave.y > guide(wave.part, wave.x % LENGTH) !== wave.part.reversed;
+      inputs.push(+held);
+      sim.apply(+held);
+    }
+    now = h.start + Math.ceil((sim.tick * 1000) / 120);
+    result = await call(a, sim.done ? "finish" : "input", {
+      ...one,
+      inputs,
+      at,
+    });
+  }
+  expect(result.entries[0]).toMatchObject({
+    status: "verified",
+    ticks: 7200,
+    reason: "deadline",
+    score: 1965,
+    points: 1000,
+    metrics: { fragments: 9, metres: 1514 },
+  });
+  expect(result.winner).toBe(result.entries[0].player);
 });

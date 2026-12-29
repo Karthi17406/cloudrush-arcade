@@ -178,6 +178,10 @@
 .arena .entrant b {
   font-size: 19px;
 }
+.arena .entrant strong {
+  flex: none;
+  white-space: nowrap;
+}
 .arena .entrant button,
 .arena .entrant strong {
   width: auto;
@@ -234,4 +238,93 @@
       transform: translateY(8px);
     }
   }
+}
+.arena select {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  background: #102b4b;
+  color: white;
+  font: inherit;
+  border: 1px solid #487aa4;
+  border-radius: 8px;
+  margin-top: 6px;
+}
+.verified-metrics {
+  color: #a7c6e3;
+  font-size: 13px;
+}
+.heat-play {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at center, #0d3965, #031326);
+  color: white;
+  touch-action: none;
+  user-select: none;
+}
+.heat-play > canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.heat-count,
+.heat-hud {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #04152eef;
+  padding: 20px;
+  border-radius: 16px;
+  width: min(92%, 440px);
+  text-align: center;
+  font: 800 17px/1.4 Nunito;
+  pointer-events: none;
+  border: 1px solid #38689a;
+}
+.heat-count div {
+  font: 800 72px "Barlow Condensed";
+  color: #50cdff;
+}
+.heat-hud {
+  top: 12px;
+  transform: translateX(-50%);
+  padding: 6px;
+  font-size: 15px;
+  width: max-content;
+  max-width: 96%;
+}
+.heat-targets {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(88vw, 65dvh, 510px);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.heat-targets button {
+  all: unset;
+  cursor: pointer;
+  text-align: center;
+  aspect-ratio: 1;
+  background: #102b4b;
+  border: 2px solid #376590;
+  border-radius: 15%;
+  font: 800 min(9vw, 7vh) Nunito;
+}
+.heat-targets button[aria-label="Hit signal"] {
+  background: #53d6ff;
+  color: #01274f;
+  box-shadow: 0 0 30px #50cdff80;
+}
+.heat-targets progress {
+  grid-column: 1/-1;
+  width: 100%;
+  accent-color: #50cdff;
+}
+.heat-play[data-game="skybound"] + .arena-live {
+  bottom: auto;
+  top: 15%;
 }

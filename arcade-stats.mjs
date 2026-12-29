@@ -28,13 +28,15 @@ export function statsRoutes(api, db, clock) {
   // Backfill previous heats on first profile access, including offline expiries.
   const verifiedHistory = db.prepare(`
     SELECT count(*) AS entries, max(CASE
-      WHEN opponent.status='running' AND h.start+65000>? THEN 0
+      WHEN opponent.status='running' AND h.start+5000+1000*json_extract(h.rules,'$.durationTicks')/json_extract(h.rules,'$.tickRate')>? THEN 0
       WHEN other.score IS NULL OR r.score>other.score OR
-        (r.score=other.score AND r.ticks<other.ticks) THEN 1 ELSE 0 END) AS won
+        (r.score=other.score AND coalesce(rd.tie,r.ticks)<coalesce(od.tie,other.ticks)) THEN 1 ELSE 0 END) AS won
     FROM heat_results r JOIN heat_entries e ON r.attempt=e.id
     JOIN heats h ON h.id=e.heat
     JOIN heat_entries opponent ON opponent.heat=e.heat AND opponent.player<>e.player
     LEFT JOIN heat_results other ON other.attempt=opponent.id
+    LEFT JOIN heat_details rd ON rd.attempt=r.attempt
+    LEFT JOIN heat_details od ON od.attempt=other.attempt
     WHERE e.player=?`);
   function verified(player) {
     const { entries, won } = verifiedHistory.get(clock(), player);
