@@ -34,6 +34,7 @@ try {
     await p.goto(server.url + "/#games");
     await click("More navigation");
     await click("Cloud9 Championship");
+    await click("Online Mode");
     await p.getByLabel("Nickname").fill("Sky");
     await p.getByLabel("Avatar").selectOption("2");
     await p.getByLabel("Colour").selectOption("1");
@@ -72,7 +73,7 @@ try {
     await p.locator('.cup[data-phase="ready"]').waitFor();
     await p.getByRole("link", { name: /Home/ }).click();
     await p.locator(".rush-intro").waitFor();
-    assert.equal(new URL(p.url()).hash, "#home");
+    assert.equal(new URL(p.url()).hash, "#competition");
     assert.deepEqual(errors, []);
     await p.close();
     console.log(

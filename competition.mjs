@@ -9,44 +9,11 @@ import {
 
 import { v1, scored } from "./championship-scoring.mjs";
 
-// Store both the seed and the exact sequence so historic heats remain replayable.
-export function targetSequence(seed) {
-  let state = seed;
-  const draw = (n) => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return Math.floor((state * n) / 4294967296);
-  };
-  const cells = [draw(9)];
-  while (cells.length < 15) cells.push((cells.at(-1) + 1 + draw(8)) % 9);
-  return cells;
-}
+import { roundRules } from "./src/platform/tournament.ts";
+export { targetSequence } from "./src/platform/tournament.ts";
 export function competitionRules(game = "cloudfall") {
   if (typeof game !== "string" || !Object.hasOwn(v1, game)) return null;
-  const [benchmark, tickRate, inputFormat] = v1[game];
-  const seed =
-    game === "cloudfall"
-      ? SEED
-      : game === "cloudpulse"
-        ? 0
-        : randomInt(1, 2147483647);
-  const config = {
-    game,
-    mode: "challenge",
-    seed,
-    tickRate,
-    durationTicks:
-      game === "cloudfall"
-        ? LIMIT
-        : tickRate * (game === "signal-rush" ? 15 : 60),
-    rulesVersion: "1",
-    engineVersion: "1",
-    inputFormat,
-    allowPause: false,
-    allowRetirement: false,
-    scoring: { version: 1, benchmark, maximum: 1000 },
-  };
-  if (game === "signal-rush") config.targets = targetSequence(seed);
-  return config;
+  return roundRules(game, randomInt(1, 2147483647));
 }
 export const deadline = (config) =>
   (config.durationTicks * 1000) / config.tickRate;

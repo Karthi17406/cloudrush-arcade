@@ -13,6 +13,7 @@ import {
   signalScore,
   officialRules,
   type OfficialConfig,
+  type Outcome,
   type Tap,
 } from "./competition";
 import { createSession } from "./session";
@@ -25,11 +26,22 @@ type Props = {
   origin: number;
   config: Config;
   rules: OfficialConfig;
-  code: string;
-  exhibition?: boolean;
-  channel?: "cup" | "heat";
-  complete: (body: object) => Promise<void>;
-};
+} & (
+  | {
+      local: (outcome: Outcome) => void;
+      code?: never;
+      channel?: never;
+      complete?: never;
+      exhibition?: never;
+    }
+  | {
+      local?: never;
+      code: string;
+      exhibition?: boolean;
+      channel?: "cup" | "heat";
+      complete: (body: object) => Promise<void>;
+    }
+);
 export function HeatPlay({
   origin,
   config,
@@ -38,6 +50,7 @@ export function HeatPlay({
   complete,
   channel = "heat",
   exhibition,
+  local,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [count, show] = useState(5),
@@ -50,15 +63,18 @@ export function HeatPlay({
   const press = useRef<(cell: number, visible: number) => void>(() => {});
   const [used, mark] = useState(-1);
   useEffect(() => {
-    const session = createSession(config, (event) =>
-      publish(
-        event,
-        exhibition
-          ? "exhibition"
-          : channel === "cup"
-            ? "championship"
-            : "rival-arena",
-      ),
+    const session = createSession(
+      config,
+      (event) =>
+        !local &&
+        publish(
+          event,
+          exhibition
+            ? "exhibition"
+            : channel === "cup"
+              ? "championship"
+              : "rival-arena",
+        ),
     );
     const runner = signal ? null : simulation(rules);
     const wave = runner?.pulse ? painter(canvas.current!) : null;
@@ -78,6 +94,7 @@ export function HeatPlay({
     let queue = Promise.resolve();
     // Ordered, attempt-bound input delivery. A failed prefix must never be skipped.
     function send(inputs: (number | Tap)[], final = false) {
+      if (local) return;
       const body = {
         attemptId: config.attemptId,
         config: rules,
@@ -264,7 +281,8 @@ export function HeatPlay({
             snap.metrics,
             runner ? snap.tick : taps.length,
           );
-          if (!runner) send([], true);
+          if (local) local(snap);
+          else if (!runner) send([], true);
           return;
         }
       }
@@ -333,7 +351,7 @@ export function HeatPlay({
             0,
             Math.ceil(rules.durationTicks / rules.tickRate - time / 1000),
           )}
-          s · {score} provisional
+          s · {score} {local ? "pts · Local" : "provisional"}
         </div>
       )}
       {(!!count || message) && (

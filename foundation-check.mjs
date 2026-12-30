@@ -99,6 +99,7 @@ try {
   assert.equal(new Set(local.history.map((r) => r.sessionId)).size, 6);
   await click("More navigation");
   await click("Cloud9 Championship");
+  await click("Online Mode");
   await p.getByLabel("Nickname").fill("Zephyr");
   await p.getByLabel("Avatar").selectOption({ label: "Manta" });
   await click("Create player");

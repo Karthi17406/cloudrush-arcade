@@ -51,6 +51,7 @@ try {
     await click("Enter the Arena");
     await click("I saved my code");
     await p.getByRole("link", { name: "Arcade" }).click();
+    await p.locator('.rush-experiences a[href="#games"]').click();
     await p.locator(".picker").waitFor();
     await shot("picker");
     await click("Play now — Signal Rush");

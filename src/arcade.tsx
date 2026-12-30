@@ -1,3 +1,4 @@
+import { SoloReturn } from "./SoloReturn";
 import { solo } from "./client";
 import { Launcher, type SoloGame } from "./Launcher";
 import { beginCasual, type Casual } from "./platform/casual";
@@ -250,7 +251,7 @@ function Signal({
   );
 }
 
-export function Arcade({ launch }: { launch: () => void }) {
+export function Arcade({ launch }: { launch: (fromSolo?: boolean) => void }) {
   const direct = useRef(false);
   const quick = useRef<SoloGame | null>(null);
   const [cup, route] = useState(location.hash);
@@ -309,34 +310,42 @@ export function Arcade({ launch }: { launch: () => void }) {
         <Arena />
       </Suspense>
     );
+  const fromSolo = !!quick.current && !direct.current;
   if (slice)
     return (
       <Suspense fallback={<div>Loading CloudSlice…</div>}>
-        <CloudSlice quick={quick.current === "cloudslice"} />
+        <SoloReturn enabled={fromSolo}>
+          <CloudSlice quick={quick.current === "cloudslice"} />
+        </SoloReturn>
       </Suspense>
     );
   if (pulse)
     return (
       <Suspense fallback={<div className="cp">Loading CloudPulse…</div>}>
-        <CloudPulse
-          quick={quick.current === "cloudpulse"}
-          back={() => {
-            location.hash = "games";
-          }}
-        />
+        <SoloReturn enabled={fromSolo}>
+          <CloudPulse
+            quick={quick.current === "cloudpulse"}
+            back={() => {
+              location.hash = "games";
+            }}
+          />
+        </SoloReturn>
       </Suspense>
     );
   if (fall)
     return (
       <Suspense fallback={<div className="cf">Loading Cloudfall…</div>}>
-        <Cloudfall
-          quick={
-            quick.current === "cloudfall" && (direct.current ? "endless" : true)
-          }
-          back={() => {
-            location.hash = "games";
-          }}
-        />
+        <SoloReturn enabled={fromSolo}>
+          <Cloudfall
+            quick={
+              quick.current === "cloudfall" &&
+              (direct.current ? "endless" : true)
+            }
+            back={() => {
+              location.hash = "games";
+            }}
+          />
+        </SoloReturn>
       </Suspense>
     );
   const controls = (
@@ -373,7 +382,7 @@ export function Arcade({ launch }: { launch: () => void }) {
           play={(game) => {
             direct.current = false;
             if (game === "skybound") {
-              launch();
+              launch(true);
               solo();
               return;
             }
@@ -387,10 +396,28 @@ export function Arcade({ launch }: { launch: () => void }) {
       ) : (
         <>
           <div role="navigation" className="game-strip" aria-label="Arcade">
-            <a href="#home" aria-label="Home" title="Home">
-              <ArrowLeft />
-            </a>
-            <strong>Endless Arcade</strong>
+            {fromSolo && playing ? (
+              <a
+                href="#solo"
+                style={{
+                  display: "flex",
+                  gap: 4,
+                  paddingInline: 8,
+                  fontSize: 14,
+                }}
+              >
+                <ArrowLeft size={17} /> Back Home
+              </a>
+            ) : (
+              <a
+                href="#competition"
+                aria-label="Home"
+                title="Arcade & Competition"
+              >
+                <ArrowLeft />
+              </a>
+            )}
+            <strong>{fromSolo && playing ? "" : "Endless Arcade"}</strong>
             {controls}
             {!playing && (
               <>
@@ -432,7 +459,7 @@ export function Arcade({ launch }: { launch: () => void }) {
                   fall={() => {
                     location.hash = "cloudfall";
                   }}
-                  launch={launch}
+                  launch={() => launch()}
                   earned={earned}
                   paused={paused}
                   signal={() => {
@@ -443,17 +470,24 @@ export function Arcade({ launch }: { launch: () => void }) {
                 />
               ) : (
                 <>
-                  <Signal
-                    direct={direct.current}
-                    quick={quick.current === "signal-rush"}
-                    unlock={() => {
-                      earn(true);
-                      sessionStorage.setItem("road-nine", "yes");
-                    }}
-                  />
-                  <button className="return" onClick={() => setPlaying(false)}>
-                    ← Back to games
-                  </button>
+                  <SoloReturn enabled={fromSolo} inline>
+                    <Signal
+                      direct={direct.current}
+                      quick={quick.current === "signal-rush"}
+                      unlock={() => {
+                        earn(true);
+                        sessionStorage.setItem("road-nine", "yes");
+                      }}
+                    />
+                  </SoloReturn>
+                  {!fromSolo && (
+                    <button
+                      className="return"
+                      onClick={() => setPlaying(false)}
+                    >
+                      ← Back to games
+                    </button>
+                  )}
                 </>
               )}
             </div>

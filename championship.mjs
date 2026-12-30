@@ -1,3 +1,4 @@
+import { order, knockout } from "./src/platform/tournament.ts";
 import { randomUUID, randomBytes, randomInt } from "node:crypto";
 import { competitionRules, deadline, replayVerifier } from "./competition.mjs";
 import { scored, v1 } from "./championship-scoring.mjs";
@@ -15,9 +16,6 @@ function shuffle(list) {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
-}
-function order(a, b) {
-  return b.score - a.score || a.tie - b.tie;
 }
 export function standings(e) {
   const rounds = e.rounds.slice(0, 3);
@@ -64,14 +62,11 @@ function advance(e) {
   const r = e.current;
   if (!r.ids.every((id) => r.results[id])) return;
   if (e.rounds.length >= 3) {
-    r.winners = [];
-    for (let i = 0; i < r.ids.length; i += 2) {
-      const [a, b] = r.ids.slice(i, i + 2);
-      const rank = (id) => e.standing.findIndex((x) => x.id === id);
-      r.winners.push(
-        (order(r.results[a], r.results[b]) || rank(a) - rank(b)) < 0 ? a : b,
-      );
-    }
+    r.winners = knockout(
+      r.ids,
+      r.results,
+      e.standing.map((row) => row.id),
+    );
   }
   r.game = e.draw[e.rounds.length].game;
   e.rounds.push(r);
@@ -453,11 +448,9 @@ export function championship(api, db, clock, organizer, notify) {
     if (key !== invitation(e)) {
       if (action === "watch" && (p || e.owner === id))
         return res.json(snapshot(e, req));
-      return res
-        .status(410)
-        .json({
-          error: "This invite has changed. Ask the host for the new code.",
-        });
+      return res.status(410).json({
+        error: "This invite has changed. Ask the host for the new code.",
+      });
     }
     if (action === "watch" && (!p || now - p.seen < 600))
       return res.json(snapshot(e, req));

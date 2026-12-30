@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { FromSolo } from "../SoloReturn";
 import { WireField } from "../WireField";
 import {
   beginCasual,
@@ -140,6 +142,7 @@ type Props = {
   back: () => void;
   playerId?: string;
   competition?: {
+    local?: boolean;
     config: Config;
     origin: number;
     submit: (inputs: Int8Array) => void;
@@ -513,6 +516,7 @@ export default function Cloudfall({
   const s = c.run,
     practice = s.mode === "practice",
     active = page === "run" || page === "count" || page === "ending";
+  const fromSolo = useContext(FromSolo);
   const seconds = s.tick / HZ;
   const finishLabel =
     s.end === "retired"
@@ -605,7 +609,7 @@ export default function Cloudfall({
       {failure ? (
         <div className="cf-panel">
           WebGL is unavailable. Enable hardware acceleration to play.
-          <button onClick={back}>Back to arcade</button>
+          {!fromSolo && <button onClick={back}>Back to arcade</button>}
         </div>
       ) : page === "menu" ? (
         <div className="cf-intro">
@@ -636,10 +640,12 @@ export default function Cloudfall({
             <button onClick={() => go("board")}>Leaderboard</button>
             <button onClick={() => go("help")}>How to play</button>
           </div>
-          <button className="cf-link" onClick={back}>
-            <ArrowLeft />
-            Back to arcade
-          </button>
+          {!fromSolo && (
+            <button className="cf-link" onClick={back}>
+              <ArrowLeft />
+              Back to arcade
+            </button>
+          )}
           {c.auto && <div className="cf-demo">Demo · Tap to play</div>}
         </div>
       ) : active ? (
@@ -663,7 +669,11 @@ export default function Cloudfall({
             </div>
             <div>
               {competition ? (
-                "Provisional"
+                competition.local ? (
+                  "Local"
+                ) : (
+                  "Provisional"
+                )
               ) : (
                 <>
                   Best<strong>{Math.max(s.score, c.personalBest)}</strong>
@@ -782,9 +792,11 @@ export default function Cloudfall({
             </>
           )}
           <button onClick={menu}>Main menu</button>
-          <button className="cf-link" onClick={back}>
-            Back to arcade
-          </button>
+          {!fromSolo && (
+            <button className="cf-link" onClick={back}>
+              Back to arcade
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -241,7 +241,11 @@ export default function Arena() {
       <WireField />
       <section>
         <header>
-          <a href="#games">
+          <a
+            href={
+              location.hash === "#arena/profile" ? "#games" : "#competition"
+            }
+          >
             <ArrowLeft size={17} /> Arcade
           </a>
           <b>CLOUDRUSH / ARENA</b>

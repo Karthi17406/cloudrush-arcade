@@ -1,0 +1,308 @@
+.cup.booth .cup-wrap {
+  max-width: 1060px;
+  text-align: center;
+  width: min(93%, 1060px);
+}
+.booth .cup-bar {
+  justify-content: space-between;
+  letter-spacing: 0.06em;
+}
+.booth .booth-tag {
+  color: #73d9ff;
+  letter-spacing: 0.2em;
+  font: 900 14px Nunito;
+  text-transform: uppercase;
+  margin: 34px auto 12px;
+}
+.booth h1,
+.booth .format-card strong {
+  all: unset;
+  display: block;
+  font: 800 italic clamp(38px, 5vw, 74px)/1 "Barlow Condensed";
+  text-transform: uppercase;
+  color: white;
+  margin: 0 auto 28px;
+  letter-spacing: -0.01em;
+}
+.booth .format-intro {
+  padding-top: clamp(10px, 7vh, 100px);
+}
+.format-grid,
+.draw-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 26px;
+  margin-top: 44px;
+}
+.booth button.format-card {
+  --mode: #65e1ff;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  text-align: left;
+  margin: 0;
+  padding: clamp(24px, 4vw, 56px);
+  min-height: 340px;
+  border-radius: 24px;
+  color: var(--mode);
+  border: 1px solid color-mix(in srgb, var(--mode) 48%, transparent);
+  background:
+    radial-gradient(
+      ellipse at top left,
+      color-mix(in srgb, var(--mode) 16%, transparent),
+      transparent 80%
+    ),
+    #061325f5;
+  transition:
+    transform 0.2s,
+    border-color 0.2s;
+}
+.booth button.format-card:first-child {
+  --mode: #ffcf61;
+}
+.booth .format-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--mode);
+}
+.booth .format-card strong {
+  font-size: clamp(36px, 4vw, 56px);
+  margin: 12px 0 0;
+}
+.booth .format-card span {
+  color: #c1d7ec;
+  font-weight: 700;
+}
+.format-card svg:last-child {
+  align-self: flex-end;
+  margin-top: auto;
+}
+.booth .roster,
+.booth-matches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px auto;
+}
+.booth .roster > div,
+.booth-matches > div,
+.booth .placing,
+.booth-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.booth .roster > div,
+.booth-matches > div,
+.handoff,
+.booth .placing {
+  border: 1px solid #37749a80;
+  border-radius: 14px;
+  background: #081d34eb;
+  padding: 14px;
+}
+.booth svg {
+  flex-shrink: 0;
+}
+.booth .roster input {
+  flex: 1;
+  width: 0;
+}
+.booth .roster select {
+  width: 100px;
+  cursor: pointer;
+}
+.booth .seat-count button[aria-pressed="true"] {
+  background: #74eaff;
+  color: #031630;
+}
+.booth p {
+  font: 700 15px/1.6 Nunito;
+  color: #b2cef0;
+}
+.booth [role="alert"] {
+  color: #ffb78b;
+}
+.booth .wheel {
+  width: min(82vw, 380px);
+  margin: 20px auto;
+}
+.booth-matches b {
+  margin-left: auto;
+  color: #88ecff;
+}
+.booth-matches .advanced {
+  border-color: #ffcd54;
+  color: #ffcd54;
+}
+.booth .handoff {
+  padding: 34px 20px;
+  margin: 0 auto 18px;
+  max-width: 650px;
+}
+.handoff .booth-person {
+  justify-content: center;
+  font: 800 38px "Barlow Condensed";
+  margin-bottom: 16px;
+  color: #89eeff;
+}
+.booth .booth-podium {
+  position: relative;
+  overflow: hidden;
+  color: #ffd366;
+}
+.booth .placing {
+  margin: 8px auto;
+  max-width: 480px;
+  padding: 6px 18px;
+  color: white;
+}
+.booth .medals {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(6px, 2vw, 18px);
+  margin: auto;
+  max-width: 750px;
+}
+.booth .medals .placing {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 154px;
+  padding: 10px 2px;
+  gap: 4px;
+  background: linear-gradient(#233957, #06162a);
+  border-color: #93b8d5;
+  color: #d4ebff;
+  font: 800 clamp(17px, 2vw, 26px) "Barlow Condensed";
+}
+.booth .medals .booth-person {
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+}
+.booth .medals .placing:first-child {
+  min-height: 200px;
+  color: #ffda77;
+  background: linear-gradient(#584721, #0c182b);
+  border-color: #ffda77;
+}
+.booth .medals .placing:nth-child(2) {
+  order: -1;
+}
+.booth .medals .placing:nth-child(3) {
+  min-height: 132px;
+  color: #ffbd91;
+  border-color: #ca886b;
+  background: linear-gradient(#492f2b, #081930);
+}
+.booth .booth-podium > .placing svg {
+  height: 30px;
+}
+.booth summary {
+  padding: 16px;
+}
+.booth .booth-matches > div {
+  padding: 8px;
+  font-size: 14px;
+}
+.booth .booth-matches svg:not(.lucide) {
+  width: 34px;
+  height: 38px;
+}
+.booth .draw-layout > * {
+  min-width: 0;
+}
+.booth .draw-layout .booth-matches {
+  grid-template-columns: 1fr;
+}
+.booth .draw-layout .booth-matches > div:nth-child(even) {
+  margin-top: -10px;
+  margin-bottom: 6px;
+}
+@media (max-width: 800px) {
+  .booth .format-intro {
+    padding-top: 0;
+  }
+  .format-grid,
+  .draw-layout,
+  .booth .roster,
+  .booth .booth-matches {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .booth button.format-card {
+    min-height: 210px;
+    gap: 9px;
+    padding: 20px 24px;
+  }
+  .booth .format-card svg:first-child {
+    width: 40px;
+    height: 40px;
+  }
+  .booth .format-card strong {
+    margin: 0;
+  }
+  .booth .roster > div {
+    padding: 7px;
+    gap: 6px;
+  }
+  .booth .roster svg {
+    width: 38px;
+  }
+  .booth .roster select {
+    width: 80px;
+  }
+  .booth .roster :is(input, select) {
+    padding: 10px 6px;
+  }
+  .booth .seat-count button {
+    padding: 10px 7px;
+    font-size: 14px;
+  }
+  .booth .cup-bar {
+    font-size: 11px;
+  }
+  .booth .draw-layout .wheel {
+    width: min(68vw, 260px);
+  }
+}
+.booth .booth-matches small {
+  font-size: 11px;
+  color: #a4cee7;
+  white-space: nowrap;
+}
+.booth .booth-matches b {
+  margin-left: auto;
+  color: #88ecff;
+}
+.booth .booth-matches .booth-person {
+  flex: 1;
+}
+.booth .booth-matches .advanced {
+  color: #ffd46b;
+}
+.booth .sparks {
+  z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .booth .sparks {
+    display: none;
+  }
+  .booth .wheel .spin {
+    animation: none;
+  }
+}
+.booth .booth-winner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 11px;
+  max-width: 70px;
+  text-align: center;
+}

@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { FromSolo } from "../SoloReturn";
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Avatar } from "./Avatar";
@@ -161,6 +163,7 @@ export function RunSummary({
   retry?: () => void;
   rank?: string;
 }) {
+  const fromSolo = useContext(FromSolo);
   const run = summary(game);
   const [receipt, save] = useState<Receipt>();
   const [failed, fail] = useState(false);
@@ -218,7 +221,7 @@ export function RunSummary({
         <button className="run-details" onClick={() => show(true)}>
           Run summary · {info.ap} AP
         </button>
-        {game === "skybound" && config.mode !== "team" && (
+        {!fromSolo && game === "skybound" && config.mode !== "team" && (
           <button className="run-back" onClick={() => go("games")}>
             Back to Arcade
           </button>
@@ -284,7 +287,9 @@ export function RunSummary({
                 Play Again
               </button>
             )}
-            <button onClick={() => go("games")}>Back to Arcade</button>
+            {!fromSolo && (
+              <button onClick={() => go("games")}>Back to Arcade</button>
+            )}
             <button onClick={() => go("arena/profile")}>Player Profile</button>
           </dialog>,
           document.body,

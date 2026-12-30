@@ -114,7 +114,7 @@ try {
   await click("Enter the Arena");
   await click("I saved my code");
   await page.getByRole("link", { name: "Arcade", exact: true }).click();
-  await page.locator('a[href="#home"]').click();
+  await page.locator(".rush-experiences").waitFor();
   await page.locator(".rush-user").getByText("Zephyr").waitFor();
   await page.getByText("Fan Passport").click();
   await page.locator(".arcade-history[open] summary:focus").waitFor();
@@ -155,9 +155,26 @@ try {
   })) {
     await page.goto(server.url + "/#home");
     await page.reload();
+    const card = page.getByRole("button", {
+      name: "Play " + game,
+      exact: true,
+    });
+    await card.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(550);
+    await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const scroll = await page.locator(".rush").evaluate((el) => el.scrollTop);
     await click("Play " + game);
     await page.locator(selector).first().waitFor();
-    console.log("Solo started", game);
+    await page.getByText("Back Home", { exact: true }).click();
+    await card.waitFor();
+    await page.waitForTimeout(350);
+    assert(
+      Math.abs(
+        (await page.locator(".rush").evaluate((el) => el.scrollTop)) - scroll,
+      ) < 3,
+    );
+    console.log("Solo started and returned", game);
   }
   assert.deepEqual(errors, []);
 } finally {

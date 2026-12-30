@@ -1,3 +1,4 @@
+import { Booth, Formats } from "./Booth";
 import { publish } from "./gameEvents";
 import { WireField } from "../WireField";
 import { useState, useRef, useEffect } from "react";
@@ -526,6 +527,15 @@ function MyEvents() {
   );
 }
 export default function Cup({ route }: { route: string }) {
+  if (route === "#championship") return <Formats />;
+  if (route === "#championship/booth") return <Booth Wheel={Wheel} />;
+  return (
+    <OnlineCup
+      route={route === "#championship/online" ? "#championship" : route}
+    />
+  );
+}
+function OnlineCup({ route }: { route: string }) {
   const [mode, key] = route.split("/"),
     spectator = mode === "#spectator",
     org = mode === "#organizer";
@@ -619,6 +629,7 @@ export default function Cup({ route }: { route: string }) {
         busy = false;
       }
     };
+    window.addEventListener("online", refresh);
     socket.on("connect", () => {
       socket.emit("watch", key);
       void refresh();
@@ -631,6 +642,7 @@ export default function Cup({ route }: { route: string }) {
     return () => {
       disposed = true;
       clearInterval(timer);
+      window.removeEventListener("online", refresh);
       socket.disconnect();
     };
   }, [key, person, secret, spectator]);
@@ -796,11 +808,11 @@ export default function Cup({ route }: { route: string }) {
       <div className="cup-wrap">
         <div className="cup-bar">
           {mode === "#championship" ? (
-            <a href="#home">← Home</a>
+            <a href="#competition">← Home</a>
           ) : (
             <a href="#games">← Arcade</a>
           )}
-          <b>CLOUD9　/　CLOUDRUSH</b>
+          <b>CLOUDRUSH · ONLINE</b>
           <button
             aria-label={mute ? "Enable sound" : "Mute"}
             onClick={() => {
@@ -819,7 +831,10 @@ export default function Cup({ route }: { route: string }) {
         {offline && <b role="status">Connection interrupted · Reconnecting</b>}
         {!key && (
           <div className="links9 tabs9">
-            <a aria-current={mode === "#championship"} href="#championship">
+            <a
+              aria-current={mode === "#championship"}
+              href="#championship/online"
+            >
               Play
             </a>
             <a aria-current={org} href="#organizer">
@@ -988,6 +1003,14 @@ export default function Cup({ route }: { route: string }) {
                           {spectator ? "Event or display code" : "Event code"}
                           <input
                             name="code"
+                            autoComplete="off"
+                            autoCapitalize="characters"
+                            spellCheck={false}
+                            onChange={(ev) => {
+                              ev.currentTarget.value = ev.currentTarget.value
+                                .replace(/\s/g, "")
+                                .toUpperCase();
+                            }}
                             pattern="[A-Fa-f0-9]{10}"
                             required
                           />

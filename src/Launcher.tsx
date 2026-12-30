@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   Play,
   ArrowDown,
@@ -93,6 +93,15 @@ export function Launcher({
   play: (game: SoloGame) => void;
 }) {
   const library = useRef<HTMLElement>(null);
+  const choices = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (location.hash === "#solo" && library.current?.parentElement)
+      library.current.parentElement.scrollTop = Number(
+        sessionStorage.getItem("rush-solo-scroll") || library.current.offsetTop,
+      );
+    if (location.hash === "#competition")
+      choices.current?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [location.hash]);
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <div className="rush">
@@ -161,7 +170,14 @@ export function Launcher({
               type="button"
               key={id}
               aria-label={"Play " + title}
-              onClick={() => play(id)}
+              onClick={() => {
+                sessionStorage.setItem(
+                  "rush-solo-scroll",
+                  String(library.current!.parentElement!.scrollTop),
+                );
+                history.replaceState(history.state, "", "#solo");
+                play(id);
+              }}
             >
               <span className={"rush-cover " + id} aria-hidden>
                 {image ? <img src={image} alt="" /> : <SignalArt />}
@@ -175,10 +191,26 @@ export function Launcher({
           ))}
         </div>
         <h2>Arcade &amp; competition</h2>
-        <nav aria-label="Experiences" className="rush-experiences">
+        <nav
+          ref={choices}
+          aria-label="Experiences"
+          className="rush-experiences"
+        >
           {experiences.map(([label, path], i) => (
             <div key={label} className="rush-slot">
-              <a href={"#" + path}>
+              <a
+                href={"#" + path}
+                onClick={(event) => {
+                  // Browser Back should restore the same section as the in-app arrows.
+                  if (
+                    !event.ctrlKey &&
+                    !event.metaKey &&
+                    !event.shiftKey &&
+                    !event.altKey
+                  )
+                    history.replaceState(history.state, "", "#competition");
+                }}
+              >
                 <Crest kind={i} />
                 {label}
               </a>

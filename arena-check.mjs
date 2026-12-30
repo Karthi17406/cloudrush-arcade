@@ -26,6 +26,7 @@ try {
         if (r.status() >= 400) console.warn(r.url(), r.status());
       });
       await p.goto(server.url + "/#games");
+      await p.getByLabel("More navigation").click();
       await p
         .getByRole("button", { name: "Enter the Arena", exact: true })
         .click();
@@ -126,6 +127,7 @@ try {
   await create(a, "Rook", "Rook", "Mint");
   assert.equal(await a.getByText("Recent heats").count(), 0);
   await click(a, "End session");
+  await a.getByLabel("More navigation").click();
   await a
     .getByRole("button", { name: "Enter the Arena", exact: true })
     .waitFor();

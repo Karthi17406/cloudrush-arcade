@@ -1,3 +1,4 @@
+import { SoloReturn } from "./SoloReturn";
 import { WireField } from "./WireField";
 import { ascent } from "./client";
 import { RunSummary } from "./platform/Results";
@@ -680,14 +681,29 @@ export function Hud() {
   );
 }
 function App() {
+  const [fromSolo, setFromSolo] = useState(false);
   const { mode, page: title, msg } = useUI();
   const [showLanding, setShowLanding] = useState(
     () => !new URLSearchParams(location.search).get("room"),
   );
   const menu = ["menu", "lobby"].includes(mode);
-  if (showLanding) return <Arcade launch={() => setShowLanding(false)} />;
+  if (showLanding)
+    return (
+      <Arcade
+        launch={(solo = false) => {
+          setFromSolo(solo);
+          setShowLanding(false);
+        }}
+      />
+    );
   return (
-    <>
+    <SoloReturn
+      enabled={fromSolo}
+      leave={() => {
+        home();
+        setShowLanding(true);
+      }}
+    >
       <Scene menu={menu} />
       {(menu || ["results", "practiceOver", "endlessOver"].includes(mode)) && (
         <WireField />
@@ -720,9 +736,11 @@ function App() {
                   Join Room
                 </button>
               </div>
-              <button onClick={() => setShowLanding(true)}>
-                Back to arcade
-              </button>
+              {!fromSolo && (
+                <button onClick={() => setShowLanding(true)}>
+                  Back to arcade
+                </button>
+              )}
               <div className="row links">
                 <button onClick={() => page("How to Play")}>
                   <BookOpen />
@@ -765,7 +783,7 @@ function App() {
       </nav>
       {title && <Dialog />}
       {msg && <output>{msg}</output>}
-    </>
+    </SoloReturn>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

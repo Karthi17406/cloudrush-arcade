@@ -1,3 +1,5 @@
+import {useContext} from "react";
+import {FromSolo} from "../SoloReturn";
 import { set } from "../client";
 import { WireField } from "../WireField";
 import { endlessBest, beginCasual, type Casual } from "../platform/casual";
@@ -251,7 +253,8 @@ export default function CloudSlice({ quick }: { quick?: boolean }) {
     rush = rushing(s),
     cost = [0, 250, 650, 1100, 1800, 2700, 3900, 5500][g.preview],
     owned = g.account.owned & (1 << g.preview);
-  const back = (
+  const fromSolo=useContext(FromSolo);
+  const back = !fromSolo && (
     <button data-exit onClick={() => (location.hash = "games")}>
       <ArrowLeft size={18} />
       Back to Arcade

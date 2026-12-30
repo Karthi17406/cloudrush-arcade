@@ -84,7 +84,7 @@ try {
   const watch = pages.pop(),
     host = pages[0],
     both = (fn) => Promise.all(pages.map(fn));
-  await host.goto(server.url + (demo ? "/#championship" : "/#organizer"));
+  await host.goto(server.url + (demo ? "/#championship/online" : "/#organizer"));
   if (demo) {
     await host.locator(".intro9").waitFor();
     await shot(host, "home");

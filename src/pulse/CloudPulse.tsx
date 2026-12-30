@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { FromSolo } from "../SoloReturn";
 import { WireField } from "../WireField";
 import { endlessBest, beginCasual, type Casual } from "../platform/casual";
 import { adapters } from "../platform/adapters";
@@ -345,6 +347,7 @@ export default function CloudPulse({
   useEffect(() => {
     if (quick) start(false);
   }, []);
+  const fromSolo = useContext(FromSolo);
   const s = c.run,
     active = c.page === "fly" || c.page === "impact";
   return (
@@ -533,9 +536,11 @@ export default function CloudPulse({
               </div>
             </>
           )}
-          <button className="cp-back" onClick={back}>
-            <ArrowLeft /> Back to arcade
-          </button>
+          {!fromSolo && (
+            <button className="cp-back" onClick={back}>
+              <ArrowLeft /> Back to arcade
+            </button>
+          )}
         </div>
       )}
     </div>
