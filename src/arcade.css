@@ -4,9 +4,12 @@
   inset: 0;
   transform: none;
   isolation: isolate;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: #12102b;
-  padding: 0 7vw;
+  --gutter: clamp(16px, 6vw, 120px);
+  padding: 0;
 }
 .cloudrush-landing video {
   position: fixed;
@@ -22,7 +25,7 @@
   flex-direction: column;
   justify-content: center;
   align-items: flex-start;
-  min-height: 100dvh;
+  min-height: 100%;
   padding: 64px 0;
 }
 .arcade-hero {
@@ -43,7 +46,10 @@
   text-shadow: 0 2px 10px #090921bb;
 }
 .arcade-content {
-  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-inline: var(--gutter);
 }
 .cloudrush-landing h1 {
   font-size: 10vw;
@@ -80,10 +86,11 @@
   padding: 10px;
 }
 .cloudrush-landing .motion {
-  position: fixed;
-  z-index: 3;
-  right: 18px;
-  top: 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 44px;
+  height: 44px;
 }
 .arcade-content .return {
   margin-top: 20px;
@@ -109,7 +116,7 @@
 }
 @media (max-width: 760px) {
   .cloudrush-landing {
-    padding: 0 6vw;
+    --gutter: 5vw;
     text-align: center;
   }
   .arcade-content {
@@ -135,23 +142,40 @@
   z-index: -2;
 }
 
-.cloudrush-landing .music {
-  right: 76px;
-}
-
 .arcade-bar {
-  position: absolute;
-  inset: 14px 110px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px clamp(12px, 2vw, 32px);
+  padding: 12px var(--gutter);
+  background: #030b14ed;
+  border-bottom: 1px solid #87d4ff33;
+}
+.arcade-actions,
+.arcade-media {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 10px;
+}
+.arcade-actions button {
+  padding: 8px 14px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.cloudrush-landing .cup-open {
+  background: #ffcf52;
+  color: #03182e;
+}
+.arcade-bar .fan-links {
+  margin-left: auto;
+  gap: clamp(12px, 1.6vw, 24px);
 }
 .arcade-brands {
   display: flex;
   align-items: center;
   gap: 0.7em;
   padding: 0.35em 1em;
-  font-size: clamp(9px, 2.8vw, 13px);
+  font-size: clamp(9px, 1.1vw, 12px);
   color: #67caff;
   background: linear-gradient(110deg, #162b41, #142838);
   border: 1px solid #55c6ff66;
@@ -175,9 +199,7 @@
   height: 2em;
   background-position: -17.3em -1.85em;
 }
-.arcade-hero {
-  padding-top: 110px;
-}
+
 .fan-links,
 .fan-label,
 .road-nine {
@@ -191,16 +213,14 @@
   letter-spacing: 0.12em;
   color: #77d3ff;
 }
-.fan-links {
-  gap: 24px;
-}
-.arcade-content a {
+
+.cloudrush-landing a {
   color: white;
   text-decoration: none;
   padding: 10px 0;
   border-bottom: 2px solid #56bdff;
 }
-.arcade-content a:hover {
+.cloudrush-landing a:hover {
   color: #88dcff;
 }
 .fan-label {
@@ -231,19 +251,62 @@
   background: #67d3ff;
   box-shadow: 0 0 7px #46befe77;
 }
-@media (max-width: 760px) {
-  .arcade-bar {
-    right: 0;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
+@media (max-width: 1100px) {
+  .arcade-actions .arena-open span {
+    display: none;
   }
-  .fan-links {
+  .arcade-bar {
+    padding-inline: 2.5vw;
+    gap: 12px;
+  }
+}
+@media (max-width: 860px) {
+  .arcade-bar {
+    padding: 8px var(--gutter);
+    gap: 8px 16px;
+  }
+  .arcade-actions {
+    order: 1;
+    width: 100%;
+  }
+  .arcade-actions button {
+    flex: 1;
+    padding: 6px;
+    font-size: clamp(11px, 3vw, 14px);
+  }
+  .arcade-media {
+    gap: 6px;
+  }
+  .arcade-bar .fan-links {
     font-size: 11px;
   }
-  .arcade-hero {
-    padding-top: 150px;
+}
+@media (max-width: 540px) {
+  .arcade-bar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 8px;
   }
+  .arcade-brands {
+    justify-self: start;
+  }
+  .arcade-media {
+    grid-area: 1/2;
+  }
+  .arcade-actions {
+    grid-column: 1/-1;
+  }
+  .arcade-bar .fan-links {
+    grid-column: 1/-1;
+    margin: auto;
+    gap: 32px;
+  }
+  .arcade-bar .fan-links a {
+    padding: 5px 0;
+    border: 0;
+  }
+}
+@media (max-width: 760px) {
   .road-nine {
     justify-content: center;
   }
@@ -253,22 +316,24 @@
     padding-bottom: 90px;
   }
 }
-.cloudrush-landing .arena-open {
+
+/* Menu backgrounds sit above game scenery and below interactive controls. */
+canvas.wire-field.menu-wires {
+  background: #01040a;
   position: fixed;
-  right: 134px;
-  top: 18px;
-  z-index: 4;
-  padding: 8px 14px;
-  font-size: 14px;
-  max-width: 42vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  pointer-events: none;
+  z-index: -1;
 }
-@media (max-width: 800px) {
-  .cloudrush-landing .arena-open {
-    top: auto;
-    bottom: 8px;
-    right: 10px;
-  }
+.arena > canvas.menu-wires,
+.cup > canvas.menu-wires,
+#root > canvas.menu-wires,
+.cs > canvas.menu-wires {
+  z-index: 0;
+}
+.cs:has(.cs-shop) > canvas.menu-wires {
+  background: #01040ab0;
 }

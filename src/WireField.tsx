@@ -1,6 +1,19 @@
 import { useEffect, useRef } from "react";
 
-export function WireField({ paused }: { paused: boolean }) {
+export function backgroundPaused() {
+  return (
+    sessionStorage.getItem("rush-paused") === "yes" ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+export function WireField({
+  paused = backgroundPaused(),
+  launcher = false,
+}: {
+  paused?: boolean;
+  launcher?: boolean;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const time = useRef(0);
   useEffect(() => {
@@ -38,8 +51,8 @@ export function WireField({ paused }: { paused: boolean }) {
           if (!b || Math.abs((j % columns) - col) > 1) continue;
           const distance = Math.hypot(a.x - b.x, a.y - b.y);
           if (distance >= reach) continue;
-          ctx.globalAlpha = 0.42 * (1 - distance / reach);
-          ctx.strokeStyle = i % 3 === 0 ? "#ff88ae" : "#a1edff";
+          ctx.globalAlpha = (launcher ? 0.77 : 0.69) * (1 - distance / reach);
+          ctx.strokeStyle = launcher ? "#398de8" : "#276cb9";
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(b.x, b.y);
@@ -60,7 +73,7 @@ export function WireField({ paused }: { paused: boolean }) {
           }
         }
         ctx.globalAlpha = 0.28 + 0.54 * a.glow;
-        ctx.fillStyle = i % 3 === 0 ? "#ff9eb6" : "#bcfaff";
+        ctx.fillStyle = launcher ? "#71c6ff" : "#4390d6";
         ctx.beginPath();
         ctx.arc(a.x, a.y, 0.75 + a.glow, 0, Math.PI * 2);
         ctx.fill();
@@ -93,6 +106,12 @@ export function WireField({ paused }: { paused: boolean }) {
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [paused]);
-  return <canvas ref={canvas} className="wire-field" aria-hidden />;
+  }, [paused, launcher]);
+  return (
+    <canvas
+      ref={canvas}
+      className={launcher ? "wire-field" : "wire-field menu-wires"}
+      aria-hidden
+    />
+  );
 }

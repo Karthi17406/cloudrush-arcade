@@ -1,3 +1,4 @@
+import { championship } from "./championship.mjs";
 import { statsRoutes } from "./arcade-stats.mjs";
 import express from "express";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
@@ -137,6 +138,7 @@ export function arena(
     );
     issue(req, res, player, key);
   });
+  championship(api, db, clock, organizer, notify);
   api.use((req, res, next) =>
     req.guest ? next() : fail(res, "Sign in again", 401),
   );

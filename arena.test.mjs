@@ -10,18 +10,18 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { arena } from "./arena.mjs";
 import { createRun, step, LIMIT } from "./src/cloudfall/engine.ts";
-let db, server, url, file, now;
+let db, server, url, file, now, eventRouter;
 async function start() {
   db = new DatabaseSync(file);
   const app = express();
   app.use(
     "/arena",
-    arena(
+    (eventRouter = arena(
       db,
       () => {},
       () => now,
       "organizer",
-    ),
+    )),
   );
   server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -224,7 +224,7 @@ test("migration preserves legacy runs and never publishes competition scores to 
     ).toBe(300);
     expect(
       legacy.prepare("SELECT count(*) n FROM arena_migrations").get().n,
-    ).toBe(3);
+    ).toBe(5);
     board(app, db);
     const { a, h, call, one } = await heat();
     now = h.start + 6000;
@@ -581,4 +581,363 @@ test("CloudPulse full course verifies native distance, fragments and the exact d
     metrics: { fragments: 9, metres: 1514 },
   });
   expect(result.winner).toBe(result.entries[0].player);
+});
+
+test("Skybound verifies a complete official summit through ordered HTTP inputs", async () => {
+  const { a, h, one, call } = await heat("skybound");
+  // Pin the server fixture to the same mountain used by the solo summit check.
+  const config = { ...h.config, seed: 44 };
+  db.prepare("UPDATE heats SET rules=? WHERE id=?").run(
+    JSON.stringify(config),
+    h.id,
+  );
+  let result;
+  for (let at = 0; at < 2610; at += 30) {
+    now = h.start + ((at + 30) * 1000) / 60;
+    result = await call(a, at === 2580 ? "finish" : "input", {
+      ...one,
+      config,
+      at,
+      inputs: Array(30).fill(782),
+    });
+  }
+  expect(result.entries[0]).toMatchObject({
+    status: "verified",
+    ticks: 2610,
+    score: 1820,
+    reason: "summit",
+    metrics: { metres: 84 },
+    points: 910,
+  });
+});
+async function cup(size = 4) {
+  const users = new Map(),
+    host = client();
+  await host.send("profile", profile);
+  const settings = {
+    key: "organizer",
+    games: ["cloudpulse", "signal-rush", "cloudslice"],
+    size,
+  };
+  await host.send("cup", { ...settings, key: "bad" }, 403);
+  await host.send(
+    "cup",
+    { ...settings, games: ["skybound", "skybound", "cloudfall"] },
+    400,
+  );
+  const created = await host.send("cup", settings);
+  const act = (x, action, data = {}, status = 200) =>
+    x.send("cup/" + created.code + "/" + action, data, status);
+  const view = () => client().send("display/" + created.display);
+  for (let i = 0; i < size; i++) {
+    const player = client();
+    const {
+      player: { id },
+    } = await player.send("profile", { ...profile, name: "Player" + i });
+    users.set(id, player);
+    await act(player, "join");
+    await act(player, "join", {}, 409);
+  }
+  const [first] = users.values();
+  await act(first, "start", { rev: 1 }, 403);
+  await act(host, "start", { rev: created.rev }, 409);
+  for (const player of users.values()) await act(player, "checkin");
+  const wheel = await act(host, "start", { rev: created.rev });
+  expect(wheel.phase).toBe("wheel");
+  expect(wheel.draw).toBeUndefined();
+  await act(first, "reveal", { rev: wheel.rev }, 403);
+  const e = await act(host, "reveal", { rev: wheel.rev });
+  await act(host, "start", { rev: created.rev }, 409);
+  await act(host, "reveal", { rev: e.rev }, 409);
+  await act(host, "join", {}, 409);
+  expect(e.current.attempt).toBeUndefined();
+  const spectator = await view();
+  expect(spectator.code).toBeUndefined();
+  expect(spectator.draw).toBeUndefined();
+  expect(spectator.current.attempt).toBeUndefined();
+  expect(spectator.admin).toBe(false);
+  expect(spectator.players).toHaveLength(size);
+  await act(client(), "launch", {}, 401);
+  async function launch() {
+    now += 4000;
+    eventRouter.tickChampionships();
+    const state = await view(),
+      round = state.current.id;
+    expect(state.phase).toBe("ready");
+    await act(host, "launch", { rev: state.rev }, 409);
+    const attempts = [];
+    for (const id of state.current.ids) {
+      const player = users.get(id);
+      const data = await act(player, "ready", { round });
+      expect(data.current.config).toEqual(state.current.config);
+      attempts.push({ id, player, attemptId: data.current.attempt });
+    }
+    const live = await act(host, "launch", { rev: state.rev });
+    expect(live.current.start).toBe(now + 5000);
+    expect(new Set(attempts.map((x) => x.attemptId)).size).toBe(
+      attempts.length,
+    );
+    return { live, attempts };
+  }
+  return {
+    host,
+    users,
+    act,
+    view,
+    e,
+    launch,
+    follow: (code) => (created.code = code),
+  };
+}
+for (const size of [4, 8])
+  test(
+    size +
+      " player championship locks draws, verifies ties and advances exactly once",
+    async () => {
+      const { host, act, view, launch, follow } = await cup(size);
+      const games = [];
+      for (let i = 0; i < 5; i++) {
+        const { live, attempts } = await launch(),
+          { config, start: origin } = live.current;
+        await act(host, "regenerate", { rev: live.rev }, 409);
+        games.push(config.game);
+        expect(attempts.length).toBe(i < 3 ? size : i === 3 ? 4 : 2);
+        if (i === 3) {
+          const [a, b, c, d] = live.standing.map((x) => x.id);
+          expect(live.current.ids).toEqual([a, d, b, c]);
+        }
+        if (i === 4) expect(live.current.ids).toEqual(live.rounds[3].winners);
+        const batches = replayBatches(config);
+        const first = {
+          attemptId: attempts[0].attemptId,
+          config,
+          at: 0,
+          inputs: batches[0].inputs,
+        };
+        await act(attempts[0].player, "finish", first, 409);
+        now = origin + batches[0].ms;
+        await act(attempts[1].player, "input", first, 403);
+        await act(attempts[0].player, "input", { ...first, score: 5000 }, 422);
+        await act(
+          attempts[0].player,
+          "input",
+          { ...first, config: { ...config, seed: -1 } },
+          422,
+        );
+        for (const { ms, at, inputs, final } of batches) {
+          now = origin + ms;
+          for (const { player, attemptId } of attempts) {
+            const body = { attemptId, config, at, inputs };
+            await act(player, final ? "finish" : "input", body);
+            if (final)
+              await act(
+                player,
+                "finish",
+                body,
+                [attempts.at(-1).attemptId].includes(attemptId) ? 403 : 409,
+              );
+          }
+        }
+        const state = await view();
+        expect(state.rounds.length).toBe(i + 1);
+        expect(state.standing[0].lot).toBe(1);
+        expect(
+          state.standing.every(
+            (row) =>
+              row.total === row.points.reduce((a, b) => a + b, 0) &&
+              row.total <= 3000,
+          ),
+        ).toBe(true);
+        if (i < 4) {
+          expect(state.phase).toBe("break");
+          const rotated = await act(host, "regenerate", { rev: state.rev });
+          expect(rotated.rounds).toEqual(state.rounds);
+          expect(rotated.standing).toEqual(state.standing);
+          expect(rotated.id).toBe(state.id);
+          follow(rotated.code);
+          state.rev = rotated.rev;
+          await stop();
+          await start();
+          expect((await view()).rounds).toEqual(state.rounds);
+          await act(host, "reveal", { rev: state.rev });
+          await act(host, "reveal", { rev: state.rev }, 409);
+        } else {
+          expect(state.champion).toBe(state.standing[0].id);
+          expect(state.phase).toBe("podium");
+          await act(host, "end", { rev: state.rev });
+          await act(host, "end", { rev: state.rev }, 409);
+          await stop();
+          await start();
+          expect((await view()).champion).toBe(state.champion);
+        }
+      }
+      expect(new Set(games.slice(0, 3)).size).toBe(3);
+      expect(db.prepare("SELECT count(*) n FROM cup_replays").get().n).toBe(
+        3 * size + 6,
+      );
+      expect(db.prepare("SELECT count(*) n FROM heat_results").get().n).toBe(0);
+    },
+  );
+test("live restart requires incident review, void and fresh attempts with the same draw", async () => {
+  const { host, act, view, launch } = await cup();
+  const { live, attempts } = await launch();
+  await stop();
+  await start();
+  const state = await view();
+  expect(state.phase).toBe("review");
+  await act(host, "launch", { rev: state.rev }, 409);
+  await act(host, "void", { rev: state.rev }, 409);
+  await act(
+    attempts[0].player,
+    "void",
+    { rev: state.rev, reason: "test" },
+    403,
+  );
+  const incident = await act(host, "void", {
+    rev: state.rev,
+    reason: "power loss",
+  });
+  expect(incident.log[0].reason).toBe("power loss");
+  const restart = await act(host, "restart", { rev: incident.rev });
+  expect(restart.current.config).toEqual(live.current.config);
+  expect(restart.current.id).not.toBe(live.current.id);
+  const next = await launch();
+  expect(next.attempts[0].attemptId).not.toBe(attempts[0].attemptId);
+  now = next.live.current.start + 70000;
+  eventRouter.tickChampionships();
+  const expired = await view();
+  expect(expired.phase).toBe("review");
+  expect(expired.champion).toBeUndefined();
+  expect(expired.players.every((p) => !p.online)).toBe(true);
+  expect(expired.rounds).toHaveLength(0);
+});
+test("demo bots cannot join ranked heats or generate guest awards", async () => {
+  const x = client();
+  await x.send("profile", profile);
+  const e = await x.send("cup", {
+    demo: true,
+    size: 8,
+    games: ["cloudpulse", "cloudslice", "signal-rush"],
+  });
+  expect(e.players.filter((p) => p.bot)).toHaveLength(7);
+  expect(db.prepare("SELECT count(*) n FROM guests").get().n).toBe(1);
+  expect(db.prepare("SELECT count(*) n FROM arcade_awards").get().n).toBe(0);
+});
+test("lost connection clears pre-start readiness and never awards a default winner", async () => {
+  const { host, act, view, users } = await cup();
+  now += 4500;
+  eventRouter.tickChampionships();
+  const { current, rev } = await view();
+  for (const user of users.values())
+    await act(user, "ready", { round: current.id });
+  now += 8200;
+  await act(host, "launch", { rev }, 409);
+  for (const user of users.values()) await act(user, "watch");
+  expect((await view()).current.ready).toEqual([]);
+  await act(host, "end", { rev, reason: "Station offline" });
+  expect((await view()).phase).toBe("ended");
+  expect((await view()).champion).toBeUndefined();
+});
+
+test("my events returns only hosted and joined codes and survives restart", async () => {
+  const { host, users, e } = await cup();
+  const outsider = client();
+  await outsider.send("profile", profile);
+  await client().send("cups", undefined, 401);
+  await outsider.send("cup/" + e.code + "/watch", {});
+  expect(await outsider.send("cups")).toEqual([]);
+  await stop();
+  await start();
+  const [player] = users.values();
+  const item = {
+    code: e.code,
+    id: e.id,
+    rev: e.rev,
+    admin: true,
+    joined: 4,
+    readyCount: 0,
+    name: e.name,
+    phase: e.phase,
+    created: now,
+    size: 4,
+    host: true,
+    demo: false,
+  };
+  expect(await host.send("cups")).toEqual([item]);
+  expect(await player.send("cups")).toEqual([
+    { ...item, host: false, admin: false },
+  ]);
+});
+test("retired invites preserve membership but cannot admit new players, even after recovery", async () => {
+  const host = client(),
+    member = client(),
+    other = client();
+  const { recovery } = await host.send("profile", profile);
+  const { player } = await member.send("profile", {
+    ...profile,
+    name: "member",
+  });
+  await other.send("profile", { ...profile, name: "other" });
+  const options = {
+    key: "organizer",
+    games: ["cloudfall", "cloudslice", "skybound"],
+    size: 4,
+    name: "Fan finals",
+  };
+  const original = await host.send("cup", options);
+  const path = "cup/" + original.code + "/";
+  await member.send(path + "join", {});
+  await member.send(path + "checkin", {});
+  const demo = await other.send("cup", {
+    ...options,
+    key: "",
+    demo: true,
+    size: 8,
+  });
+  expect(
+    (await other.send("cup", { ...options, demo: true, size: 8 })).id,
+  ).toBe(demo.id);
+  await other.send(path + "regenerate", { rev: 1 }, 403);
+  await other.send(path + "authorize", { key: "organizer", rev: 1 }, 403);
+  await member.send(path + "regenerate", { rev: 1 }, 403);
+  const next = await host.send(path + "regenerate", { rev: 1 });
+  expect(next.code).not.toBe(original.code);
+  expect(next).toMatchObject({
+    id: original.id,
+    display: original.display,
+    readyCount: 1,
+    name: "Fan finals",
+    players: [{ id: player.id, ready: true }],
+  });
+  await other.send(path + "join", {}, 410);
+  await other.send(path + "watch", {}, 410);
+  await client().send("display/" + original.code, undefined, 404);
+  expect((await member.send(path + "watch", {})).code).toBe(next.code);
+  const url = "cup/" + next.code + "/";
+  await other.send(url + "join", {});
+  const recovered = client();
+  await stop();
+  await start();
+  await recovered.send("resume", { recovery });
+  const [saved] = await recovered.send("cups");
+  expect(saved).toMatchObject({
+    joined: 2,
+    readyCount: 1,
+    host: true,
+    admin: false,
+    code: next.code,
+    id: original.id,
+  });
+  await recovered.send(url + "regenerate", { rev: 2 }, 403);
+  await recovered.send(url + "authorize", { key: "bad", rev: 2 }, 403);
+  await recovered.send(url + "authorize", { key: "organizer", rev: 2 });
+  await host.send("cups", undefined, 401);
+  const again = await recovered.send(url + "regenerate", { rev: 3 });
+  expect(again.players.length).toBe(2);
+  expect(again.id).toBe(original.id);
+  await recovered.send("cup/" + again.code + "/remove", {
+    rev: again.rev,
+    player: player.id,
+  });
+  expect(await member.send("cups")).toEqual([]);
 });

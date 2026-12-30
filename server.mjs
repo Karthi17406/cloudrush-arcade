@@ -7,16 +7,23 @@ import { createServer } from "node:http";
 const app = express(),
   http = createServer(app);
 const db = new DatabaseSync(process.env.DB_PATH || "skybound.sqlite");
-app.use(
-  "/arena",
-  arena(db, (code) => live.to(code).emit("changed")),
-);
+const events = arena(db, (code) => live.to(code).emit("changed"));
+app.use("/arena", events);
+const ticker = setInterval(() => {
+  try {
+    events.tickChampionships();
+  } catch (error) {
+    console.error("Event clock", error);
+  }
+}, 200);
+ticker.unref();
+http.on("close", () => clearInterval(ticker));
 app.use(express.json({ limit: "4kb" }));
 const io = rooms(http, board(app, db));
 const live = io.of("/arena");
 live.on("connection", (socket) => {
   socket.on("watch", (code) => {
-    if (typeof code === "string" && /^[A-F0-9]{8}$/.test(code))
+    if (typeof code === "string" && /^[A-F0-9]{8}(?:[A-F0-9]{2})?$/.test(code))
       socket.join(code);
   });
 });

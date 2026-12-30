@@ -216,7 +216,7 @@ window.onkeydown = (e) => {
   if (get().mode === "official" && ["Escape", "Tab"].includes(e.code)) return;
   if (
     document.querySelector(
-      ".cloudrush-landing, .cf, .cp, .cs, .arena, .heat-play:not([data-game=skybound]), dialog[open]",
+      ".cloudrush-landing, .cf, .cp, .cs, .cup, .arena, .heat-play:not([data-game=skybound]), dialog[open]",
     )
   )
     return;

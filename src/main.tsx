@@ -1,3 +1,4 @@
+import { WireField } from "./WireField";
 import { ascent } from "./client";
 import { RunSummary } from "./platform/Results";
 import { stormLine } from "./platform/arcadeRules";
@@ -571,7 +572,9 @@ export function Hud() {
       )}
       <aside>
         <strong>
-          <span>{mode === "official" ? "Live" : "#" + (rank().indexOf(p) + 1)}</span>{" "}
+          <span>
+            {mode === "official" ? "Live" : "#" + (rank().indexOf(p) + 1)}
+          </span>{" "}
           {score(p) + (endless ? ascent.bank : 0)} <em>PTS</em>
         </strong>
         <Flag size={16} /> {Math.max(0, p.y).toFixed(1)} / 84 m
@@ -681,6 +684,9 @@ function App() {
   return (
     <>
       <Scene menu={menu} />
+      {(menu || ["results", "practiceOver", "endlessOver"].includes(mode)) && (
+        <WireField />
+      )}
       {mode === "menu" ? (
         <>
           <main>

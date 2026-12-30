@@ -1,0 +1,753 @@
+.cup {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: #01040a;
+  color: #f5fbff;
+  font:
+    700 16px/1.42 Nunito,
+    sans-serif;
+  user-select: text;
+  touch-action: pan-y;
+}
+.cup * {
+  box-sizing: border-box;
+}
+.cup :is(b, small, em, strong, label) {
+  all: unset;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+}
+.cup label > * {
+  max-width: none;
+}
+.cup .face b {
+  font-weight: 800;
+}
+.cup .cupRow > *,
+.cup .duel > div > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cup .cupRow > div > small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0;
+}
+.cup .cupRow > .face {
+  min-width: 0;
+}
+.cup .cupRow strong {
+  font: 800 clamp(20px, 1.8vw, 34px) "Barlow Condensed";
+  color: #60e1ff;
+}
+.cup .cupRow.labels {
+  color: #95b2ce;
+}
+.cup .cupRow.labels b {
+  font-size: 12px;
+}
+.cup .headline em {
+  color: #51dfff;
+}
+.cup .cup-bar b {
+  font-weight: 900;
+  color: #fff;
+}
+.cup .tabs9 {
+  width: fit-content;
+  gap: 0;
+  border-bottom: 1px solid #274968;
+}
+.cup .tabs9 a {
+  padding: 8px 19px;
+  color: #a8bfd8;
+  border-bottom: 3px solid transparent;
+}
+.cup .tabs9 a[aria-current="true"] {
+  color: white;
+  border-color: #5adeff;
+}
+.cup .games9 {
+  gap: 10px;
+}
+.games9 small {
+  width: 100%;
+}
+.cup .games9 label {
+  background: #0d2845;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.cup .games9 label:has(:checked) {
+  box-shadow: inset 0 0 0 1px #53cffc;
+}
+.seats9 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 10px;
+}
+.seats9 > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 17px 12px;
+  background: #0b223c;
+  border-radius: 8px;
+  color: #aec9e5;
+}
+.seats9 span {
+  margin-left: auto;
+}
+.seats9 .face {
+  color: white;
+  font-size: 20px;
+}
+.track9 {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.track9 > div {
+  flex: 1;
+  text-align: center;
+  letter-spacing: 0.1em;
+  font: 800 13px Nunito;
+  color: #97afc9;
+  padding: 5px;
+  border-bottom: 3px solid #254260;
+}
+.track9 .current {
+  color: #fff;
+  border-color: #ffcc50;
+}
+.track9 .passed {
+  color: #6ce7ff;
+  border-color: #50d8ff;
+}
+.podium9 {
+  position: relative;
+  overflow: hidden;
+}
+.sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sparks i {
+  position: absolute;
+  width: 5px;
+  height: 13px;
+  top: -15px;
+  background: #ffcd54;
+  animation: confetti9 2.7s ease-in 2;
+}
+.sparks i:nth-child(even) {
+  background: #54dbff;
+}
+@keyframes confetti9 {
+  to {
+    top: 110%;
+    transform: rotate(580deg);
+  }
+}
+
+.cup-wrap {
+  position: relative;
+  width: min(1520px, 94%);
+  margin: auto;
+  padding-bottom: 50px;
+}
+.cup-bar,
+.event-title,
+.feature9,
+.links9,
+.face,
+.versus,
+.duel > div,
+.caption,
+.intro9 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.cup-bar,
+.event-title,
+.feature9,
+.duel > div,
+.caption,
+.intro9 {
+  justify-content: space-between;
+}
+.cup-bar {
+  border-bottom: 1px solid #275176;
+  min-height: 62px;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  margin-bottom: 20px;
+}
+.cup a,
+.cup summary {
+  color: #7bdeff;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cup :is(button, input, select) {
+  all: unset;
+  box-sizing: border-box;
+  color: white;
+  font: 800 16px Nunito;
+  padding: 11px 16px;
+  border-radius: 5px;
+  background: #102d4c;
+  border: 1px solid #42749c;
+  min-width: 0;
+}
+.cup button {
+  cursor: pointer;
+  color: #021225;
+  background: #5cdeff;
+  border: 0;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  margin: 6px 8px 6px 0;
+}
+.cup button.secondary9,
+.cup-bar button {
+  color: white;
+  background: #1a4265;
+}
+.cup button:hover {
+  filter: brightness(1.2);
+}
+.cup button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.cup :focus-visible {
+  outline: 3px solid #ffc958;
+  outline-offset: 3px;
+}
+.cup label {
+  display: block;
+  margin: 10px 0;
+}
+.cup input:not([type="checkbox"]),
+.cup select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.cup input[type="checkbox"] {
+  appearance: auto;
+  width: 18px;
+  height: 18px;
+  accent-color: #67deff;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.cup code {
+  overflow-wrap: anywhere;
+  display: block;
+}
+.cup p {
+  color: #c3d8ec;
+  margin: 10px 0 16px;
+  max-width: 70ch;
+}
+.cup [role="alert"],
+.cup [role="status"] {
+  color: #ffb898;
+}
+.cup small {
+  font: 800 12px Nunito;
+  color: #82d9ff;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.cup .links9 {
+  flex-wrap: wrap;
+}
+.cup .links9 label {
+  margin: 4px 0;
+}
+.intro9 {
+  min-height: 70dvh;
+  margin: 20px 3%;
+}
+.intro9 > div:first-child {
+  max-width: 590px;
+}
+.headline,
+.cup .caption,
+.cup strong,
+.podium9,
+.versus {
+  font: 800 clamp(36px, 5vw, 86px)/0.98 "Barlow Condensed";
+  text-transform: uppercase;
+  letter-spacing: 0.008em;
+  margin: 10px 0;
+}
+.cup em {
+  color: #5adeff;
+  font-style: normal;
+}
+.cup .wheel {
+  /* Keep the rotating SVG corners inside the wheel while leaving room for the pointer. */
+  overflow: clip;
+  overflow-clip-margin: 12px;
+  width: min(39vw, 490px);
+  position: relative;
+  flex: none;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 12px 30px #006de24d);
+}
+.wheel svg:first-child {
+  width: 100%;
+  display: block;
+}
+.wheel .hub,
+.wheel .pointer {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #ffd571;
+}
+.wheel .hub {
+  width: 26%;
+  aspect-ratio: 1;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  background: #031225;
+  border: 4px solid #66e8ff;
+  border-radius: 50%;
+}
+.wheel .pointer {
+  top: 3%;
+  border-top: 34px solid #ffcc54;
+  border-inline: 16px solid transparent;
+}
+.wheel .spin {
+  animation: cupspin 3.65s cubic-bezier(0.2, 0.07, 0.06, 1) both;
+}
+@keyframes cupspin {
+  from {
+    transform: rotate(-48deg);
+  }
+}
+.cup .event-title strong {
+  display: block;
+  color: #ffda7a;
+  font-size: clamp(24px, 3vw, 50px);
+}
+.feature9,
+.podium9 {
+  margin: 14px 0 20px;
+  padding: clamp(16px, 2.2vw, 40px);
+  border-left: 5px solid #52dbff;
+  background: repeating-linear-gradient(
+    125deg,
+    #0b3259 0 2px,
+    #092b4f 2px 32px
+  );
+}
+.feature9 .wheel {
+  width: clamp(200px, 25vw, 340px);
+  margin: auto;
+}
+.feature9 > div:not(.wheel) {
+  max-width: 760px;
+  margin: auto;
+}
+.cup .caption {
+  font-size: clamp(24px, 2.3vw, 42px);
+  margin: 0 0 14px;
+}
+.panels9 {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 18px;
+}
+.cup .board {
+  background: #081e38;
+  padding: clamp(12px, 1.6vw, 26px);
+  min-width: 0;
+  border-top: 2px solid #36719a;
+}
+.cupRow {
+  display: grid;
+  grid-template-columns: 5% 31% repeat(3, 9%) 14% 23%;
+  align-items: center;
+  border-top: 1px solid #214362;
+  min-height: 62px;
+  font-size: clamp(13px, 1.1vw, 20px);
+}
+.cupRow.labels {
+  min-height: 32px;
+  color: #98bfdb;
+  font-size: 12px;
+}
+.cupRow strong {
+  font-size: clamp(22px, 1.9vw, 36px);
+  color: #56dbff;
+}
+.cup .face {
+  gap: 6px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.face svg {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+.cupRow small {
+  font-size: 10px;
+  letter-spacing: 0;
+}
+.cup .online,
+.cup .won {
+  color: #77f6ca;
+}
+.cupRow.cut {
+  border-bottom: 2px solid #77f6ca;
+}
+.board p {
+  font-size: 13px;
+  margin-bottom: 0;
+}
+.tree {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 18px;
+  padding-top: 8px;
+}
+.duel {
+  border-left: 3px solid #349bd3;
+  background: #0e2c4b;
+  padding: 10px;
+  position: relative;
+  margin-bottom: 14px;
+}
+.duel > div {
+  margin-top: 8px;
+  gap: 5px;
+}
+.tree > div:first-child .duel:after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 12px;
+  height: 58%;
+  border-top: 2px solid #349bd3;
+  border-right: 2px solid #349bd3;
+}
+.tree > div:first-child .duel + .duel:after {
+  transform: scaleY(-1);
+  top: -8%;
+}
+.goldcup {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: #ffcf67;
+}
+.podium9,
+.versus {
+  text-align: center;
+  color: #ffda72;
+  animation: rise9 0.7s ease-out;
+}
+.podium9 small {
+  display: block;
+}
+.podium9 .face,
+.versus {
+  justify-content: center;
+}
+.podium9 .face svg,
+.versus svg {
+  width: 64px;
+  height: 64px;
+}
+.podium9 p {
+  font-size: 28px;
+  margin: 16px auto;
+}
+.versus {
+  font-size: clamp(24px, 3vw, 48px);
+}
+@keyframes rise9 {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.91);
+  }
+}
+.cup details,
+.control9 {
+  padding: 14px 0;
+}
+@media (max-width: 1020px) {
+  .panels9 {
+    grid-template-columns: 1fr;
+  }
+  .intro9 {
+    gap: 22px;
+  }
+  .cup .tree {
+    font-size: 14px;
+  }
+}
+@media (max-width: 720px) {
+  .cup-bar {
+    font-size: 10px;
+    letter-spacing: 0;
+    gap: 4px;
+  }
+  .cup .intro9,
+  .cup .feature9 {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cup .intro9 {
+    margin: 20px 0;
+  }
+  .intro9 .wheel {
+    width: 80%;
+    margin: 20px auto;
+  }
+  .cup .event-title {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .cupRow {
+    font-size: 11px;
+    grid-template-columns: 5% 28% repeat(3, 10%) 14% 23%;
+  }
+  .cupRow small {
+    font-size: 8px;
+  }
+  .cupRow strong {
+    font-size: 18px;
+  }
+  .cupRow .face svg {
+    width: 20px;
+    height: 20px;
+  }
+  .cup .caption small {
+    font-size: 9px;
+  }
+  .cup .cupRow strong {
+    font-size: 17px;
+  }
+  .cup .cupRow.labels b {
+    font-size: 10px;
+  }
+  .cup .cupRow > div > small {
+    font-size: 8px;
+  }
+  .cup .face {
+    gap: 3px;
+  }
+  .cup .tree {
+    grid-template-columns: 1fr;
+    font-size: 16px;
+  }
+  .tree .duel:after {
+    display: none;
+  }
+  .versus .face {
+    flex-direction: column;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cup * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (min-width: 1021px) {
+  .cup[data-view="#spectator"] .cupRow {
+    min-height: clamp(43px, 6vh, 64px);
+  }
+  .cup[data-view="#spectator"] .feature9,
+  .cup[data-view="#spectator"] .podium9 {
+    padding: 14px;
+  }
+  .cup[data-view="#spectator"] .event-title .headline {
+    font-size: 46px;
+  }
+  .cup[data-view="#spectator"] .podium9 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    font-size: 50px;
+  }
+  .cup[data-view="#spectator"] .podium9 p {
+    margin: 0;
+  }
+  .cup[data-view="#spectator"] .cup-bar {
+    min-height: 46px;
+    margin-bottom: 5px;
+  }
+  .cup[data-view="#spectator"] .track9 {
+    margin-bottom: 4px;
+  }
+  .cup[data-view="#spectator"] .feature9 > .wheel {
+    width: 230px;
+  }
+}
+.cup .round9 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px;
+  border-bottom: 1px solid #254260;
+}
+.cup .feature9 details {
+  padding: 0 0 10px;
+}
+.cup .feature9 details summary {
+  font-size: 14px;
+}
+.cup .cupRow .face b,
+.cup .duel b {
+  overflow-wrap: anywhere;
+}
+.cup .cupRow small {
+  letter-spacing: 0;
+}
+.cup .event-title {
+  gap: 6px;
+}
+.cup .intro9 form {
+  max-width: 470px;
+}
+.cup .headline {
+  letter-spacing: -0.015em;
+}
+.cup .track9 {
+  font-variant-numeric: tabular-nums;
+}
+.pool9 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.pool9 span {
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #061c36;
+  color: #a3e3ff;
+}
+.cup .my-events {
+  max-width: 470px;
+  padding: 10px 0;
+}
+.cup .my-events summary {
+  width: fit-content;
+}
+.cup .my-events[open] {
+  max-height: 290px;
+  overflow: auto;
+}
+.saved9 {
+  padding: 10px 0;
+  border-bottom: 1px solid #264766;
+}
+.saved9 time {
+  display: block;
+  color: #adc4dc;
+  font-size: 13px;
+}
+.saved9 > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cup .saved9 strong {
+  font-size: 24px;
+  color: #ffda7a;
+  letter-spacing: 0.04em;
+  user-select: all;
+}
+.cup button.copy9 {
+  font-size: 14px;
+  color: #c7f1ff;
+  background: #173b5e;
+  gap: 6px;
+  padding: 9px 11px;
+  margin: 4px 0;
+}
+.cup .event-title strong {
+  user-select: all;
+}
+.cup .spin9,
+.cup .invite9 {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+}
+.cup .spin9 button,
+.cup button.primary9 {
+  font-size: 18px;
+  padding: 14px 24px;
+}
+.cup .seats9 > div {
+  gap: 8px;
+}
+.cup .seats9 span {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.cup button.remove9 {
+  background: transparent;
+  color: #bbd6ee;
+  font-size: 22px;
+  padding: 5px;
+  margin: 0;
+}
+.cup .saved9 {
+  overflow-wrap: anywhere;
+}
+.cup .event-title .copy9,
+.cup .saved9 button {
+  margin-right: 6px;
+}
+.cup .saved9 b,
+.cup .event-title > div {
+  overflow-wrap: anywhere;
+}
+.cup .saved9 .invite9 {
+  justify-content: start;
+  display: grid;
+  margin-top: 8px;
+}
+.cup .my-events[open] {
+  max-height: min(420px, 55dvh);
+}
+.cup .event-title small[role="status"] {
+  display: block;
+}
+.cup .intro9 > div:first-child {
+  min-width: 0;
+}
+
+.cup :is(.spin9, .saved9, .event-title) [role="status"] {
+  color: #77f6ca;
+}

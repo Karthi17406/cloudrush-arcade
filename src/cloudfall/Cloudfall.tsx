@@ -1,3 +1,4 @@
+import { WireField } from "../WireField";
 import { beginCasual, track, type Casual } from "../platform/casual";
 import { adapters } from "../platform/adapters";
 import { RunSummary } from "../platform/Results";
@@ -128,6 +129,7 @@ function Scores() {
   );
 }
 type Props = {
+  quick?: boolean;
   back: () => void;
   playerId?: string;
   competition?: {
@@ -138,6 +140,7 @@ type Props = {
   onChallengeEvent?: Listener<CloudfallMetrics>;
 };
 export default function Cloudfall({
+  quick,
   back,
   playerId,
   onChallengeEvent,
@@ -487,6 +490,9 @@ export default function Cloudfall({
       c.sound.dispose();
     };
   }, [c]);
+  useEffect(() => {
+    if (quick) begin("challenge");
+  }, []);
   const s = c.run,
     practice = s.mode === "practice",
     active = page === "run" || page === "count" || page === "ending";
@@ -525,6 +531,7 @@ export default function Cloudfall({
         }}
         onLostPointerCapture={() => (pointer.current = null)}
       />
+      {!active && <WireField />}
       <audio ref={audio} src="/retro-game.mp3" preload="none" loop />
       <div className="cf-tools">
         <button

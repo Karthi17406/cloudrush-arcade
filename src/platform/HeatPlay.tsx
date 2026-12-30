@@ -17,15 +17,25 @@ import {
 import { createSession } from "./session";
 import type { Config } from "./lifecycle";
 import { request } from "./guest";
+// Both lazy routes need the viewport constraints before the first canvas resize.
+import "./arena.css";
 
 type Props = {
   origin: number;
   config: Config;
   rules: OfficialConfig;
   code: string;
+  channel?: "cup" | "heat";
   complete: (body: object) => Promise<void>;
 };
-export function HeatPlay({ origin, config, rules, code, complete }: Props) {
+export function HeatPlay({
+  origin,
+  config,
+  rules,
+  code,
+  complete,
+  channel = "heat",
+}: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [count, show] = useState(5),
     [time, clock] = useState(0),
@@ -69,12 +79,14 @@ export function HeatPlay({ origin, config, rules, code, complete }: Props) {
           if (final) {
             note("Verifying replay…");
             await complete(body);
-          } else await request("heat/" + code + "/input", body);
+          } else await request(channel + "/" + code + "/input", body);
         })
         .catch((e) => {
           failed = true;
           note(
-            "Verification interrupted · " + e.message + " · Withdraw to exit",
+            "Verification interrupted · " +
+              e.message +
+              (channel === "cup" ? " · Contact host" : " · Withdraw to exit"),
           );
         });
     }

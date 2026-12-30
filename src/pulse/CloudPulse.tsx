@@ -1,3 +1,4 @@
+import { WireField } from "../WireField";
 import { beginCasual, type Casual } from "../platform/casual";
 import { adapters } from "../platform/adapters";
 import { RunSummary } from "../platform/Results";
@@ -118,7 +119,13 @@ function Board() {
     </>
   );
 }
-export default function CloudPulse({ back }: { back: () => void }) {
+export default function CloudPulse({
+  back,
+  quick,
+}: {
+  back: () => void;
+  quick?: boolean;
+}) {
   const [c] = useState(controller),
     [, update] = useState(0),
     canvas = useRef<HTMLCanvasElement>(null);
@@ -330,6 +337,9 @@ export default function CloudPulse({ back }: { back: () => void }) {
       c.art = null;
     };
   }, [c]);
+  useEffect(() => {
+    if (quick) start(false);
+  }, []);
   const s = c.run,
     active = c.page === "fly" || c.page === "impact";
   return (
@@ -347,6 +357,7 @@ export default function CloudPulse({ back }: { back: () => void }) {
       onPointerCancel={() => (c.touch = false)}
     >
       <canvas aria-label="Wave flight" ref={canvas} />
+      {!active && <WireField />}
       <div className="cp-tools">
         <button
           aria-label={c.mute ? "Unmute" : "Mute"}

@@ -1,3 +1,4 @@
+import { WireField } from "../WireField";
 import { beginCasual, type Casual } from "../platform/casual";
 import { adapters } from "../platform/adapters";
 import { RunSummary } from "../platform/Results";
@@ -36,7 +37,7 @@ type Mode =
   | "over"
   | "shop"
   | "board";
-export default function CloudSlice() {
+export default function CloudSlice({ quick }: { quick?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null),
     pop = useRef<HTMLDivElement>(null);
   const [, refresh] = useReducer((x) => x + 1, 0);
@@ -238,6 +239,9 @@ export default function CloudSlice() {
       view.dispose();
     };
   }, [g]);
+  useEffect(() => {
+    if (quick) start();
+  }, []);
   const { s, fx, account } = g,
     seconds=Math.floor(s.tick/RATE),
     live = g.mode === "play" || g.mode === "ready",
@@ -279,6 +283,7 @@ export default function CloudSlice() {
           }
         }}
       />
+      {!live && <WireField />}
       <div className="cs-pop" ref={pop} />
       <div className="cs-tools">
         {g.mode === "ready" && (

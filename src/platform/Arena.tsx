@@ -1,3 +1,4 @@
+import { WireField } from "../WireField";
 import { useState, useEffect, useRef } from "react";
 import { set } from "../client";
 import { io } from "socket.io-client";
@@ -8,7 +9,6 @@ import { HeatPlay } from "./HeatPlay";
 import { officialRules, type OfficialConfig } from "./competition";
 import type { Config, GameId } from "./lifecycle";
 import Cloudfall from "../cloudfall/Cloudfall";
-import "./arena.css";
 
 import { colors, names, Avatar } from "./Avatar";
 import { ProfileStats } from "./Results";
@@ -242,6 +242,7 @@ export default function Arena() {
   const winner = heat?.entries.find((e) => e.player === heat.winner);
   return (
     <div className="arena">
+      <WireField />
       <section>
         <header>
           <a href="#games">

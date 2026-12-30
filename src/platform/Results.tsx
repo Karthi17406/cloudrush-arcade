@@ -60,13 +60,17 @@ export function RecordLine({ game, data }: { game: GameId; data?: Stats }) {
   );
 }
 export function ProfileStats() {
+  const recordsHeading = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (location.hash === "#arena/profile") recordsHeading.current?.focus();
+  }, []);
   const { data, failed } = useStats();
   return (
     <details
       className="arcade-history"
       open={location.hash === "#arena/profile"}
     >
-      <summary>Arcade records</summary>
+      <summary ref={recordsHeading}>Arcade records</summary>
       {failed
         ? "Records unavailable"
         : data && (

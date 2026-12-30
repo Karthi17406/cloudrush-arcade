@@ -56,10 +56,14 @@ export function verification(db, clock) {
  CREATE TABLE IF NOT EXISTS heat_details(attempt TEXT PRIMARY KEY REFERENCES heat_results(attempt), metrics TEXT NOT NULL, points INTEGER NOT NULL, tie INTEGER NOT NULL);
  INSERT OR IGNORE INTO arena_migrations VALUES(3);
  COMMIT;`);
+  return replayVerifier(db, clock, false);
+}
+export function replayVerifier(db, clock, tournament) {
+  const table = tournament ? "cup_streams" : "heat_streams";
   const cache = new Map();
-  const load = db.prepare("SELECT samples FROM heat_streams WHERE attempt=?");
-  const save = db.prepare("INSERT OR REPLACE INTO heat_streams VALUES(?,?)");
-  const remove = db.prepare("DELETE FROM heat_streams WHERE attempt=?");
+  const load = db.prepare(`SELECT samples FROM ${table} WHERE attempt=?`);
+  const save = db.prepare(`INSERT OR REPLACE INTO ${table} VALUES(?,?)`);
+  const remove = db.prepare(`DELETE FROM ${table} WHERE attempt=?`);
   function clear(id) {
     cache.delete(id);
     remove.run(id);

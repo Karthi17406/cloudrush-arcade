@@ -1,14 +1,17 @@
+import { solo } from "./client";
+import { Launcher, type SoloGame } from "./Launcher";
 import { beginCasual, type Casual } from "./platform/casual";
 import { reactionWindow } from "./platform/arcadeRules";
 import { adapters } from "./platform/adapters";
 import { RunSummary } from "./platform/Results";
 import { lazy, Suspense } from "react";
 import { GamePicker } from "./GamePicker";
-import { WireField } from "./WireField";
+import { backgroundPaused, WireField } from "./WireField";
 import { useEffect, useRef, useState } from "react";
 import { Award, Crosshair, Pause, Play, Volume2, VolumeX } from "lucide-react";
 
 import { guest } from "./platform/guest";
+const Cup = lazy(() => import("./platform/Cup"));
 const Arena = lazy(() => import("./platform/Arena"));
 const CloudPulse = lazy(() => import("./pulse/CloudPulse"));
 const Cloudfall = lazy(() => import("./cloudfall/Cloudfall"));
@@ -49,7 +52,7 @@ function MenuMusic() {
   );
 }
 
-function Signal({ unlock }: { unlock: () => void }) {
+function Signal({ unlock, quick }: { unlock: () => void; quick: boolean }) {
   const [hits, score] = useState(0);
   const [target, move] = useState(4);
   const [remaining, tick] = useState(15);
@@ -73,6 +76,9 @@ function Signal({ unlock }: { unlock: () => void }) {
     tick(limit / 1000);
     start(now + limit);
   }
+  useEffect(() => {
+    if (quick) begin(false);
+  }, []);
   function sample(now: number) {
     const s = state.current;
     return adapters["signal-rush"](
@@ -182,12 +188,22 @@ function Signal({ unlock }: { unlock: () => void }) {
 }
 
 export function Arcade({ launch }: { launch: () => void }) {
+  const quick = useRef<SoloGame | null>(null);
+  const [cup, route] = useState(location.hash);
+  const inCup = /^#(championship|organizer|spectator)(\/|$)/.test(cup);
   const [arena, openArena] = useState(location.hash.startsWith("#arena"));
   const [slice, openSlice] = useState(location.hash === "#cloudslice");
   const [pulse, openPulse] = useState(location.hash === "#cloudpulse");
   const [fall, openFall] = useState(location.hash === "#cloudfall");
   useEffect(() => {
     const sync = () => {
+      route(location.hash);
+      if (
+        location.hash !== "#" + quick.current &&
+        !(quick.current === "signal-rush" && location.hash === "#games")
+      )
+        quick.current = null;
+      if (location.hash !== "#games") setPlaying(false);
       openArena(location.hash.startsWith("#arena"));
       earn(sessionStorage.getItem("road-nine") === "yes");
       const active = location.hash === "#cloudfall";
@@ -206,17 +222,23 @@ export function Arcade({ launch }: { launch: () => void }) {
     () => sessionStorage.getItem("road-nine") === "yes",
   );
   const games = useRef<HTMLDivElement>(null);
-  const [paused, pause] = useState(
-    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
+  const [paused, pause] = useState(backgroundPaused);
+  const launcher =
+    !inCup && !arena && !fall && !pulse && !slice && cup !== "#games";
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
-    if (arena || fall || pulse || slice) return;
+    if (!launcher) return;
     const bg = video.current!;
     bg.defaultPlaybackRate = bg.playbackRate = 0.95;
     if (paused) bg.pause();
     else bg.play().catch(() => pause(true));
-  }, [paused, fall, pulse, slice, arena]);
+  }, [paused, launcher]);
+  if (inCup)
+    return (
+      <Suspense fallback={<div>Loading championship…</div>}>
+        <Cup key={cup} route={cup} />
+      </Suspense>
+    );
   if (arena)
     return (
       <Suspense fallback={<div>Entering arena…</div>}>
@@ -226,13 +248,14 @@ export function Arcade({ launch }: { launch: () => void }) {
   if (slice)
     return (
       <Suspense fallback={<div>Loading CloudSlice…</div>}>
-        <CloudSlice />
+        <CloudSlice quick={quick.current === "cloudslice"} />
       </Suspense>
     );
   if (pulse)
     return (
       <Suspense fallback={<div className="cp">Loading CloudPulse…</div>}>
         <CloudPulse
+          quick={quick.current === "cloudpulse"}
           back={() => {
             location.hash = "games";
           }}
@@ -243,41 +266,59 @@ export function Arcade({ launch }: { launch: () => void }) {
     return (
       <Suspense fallback={<div className="cf">Loading Cloudfall…</div>}>
         <Cloudfall
+          quick={quick.current === "cloudfall"}
           back={() => {
             location.hash = "games";
           }}
         />
       </Suspense>
     );
-  return (
-    <main className="cloudrush-landing">
-      <video
-        ref={video}
-        muted
-        playsInline
-        loop
-        src="/cloudrush.mp4"
-        aria-hidden
-      />
-      {!playing && (
-        <button
-          className="arena-open"
-          onClick={() => (location.hash = "arena")}
-        >
-          {guest ? guest.name + " · Arena" : "Enter the Arena"}
-        </button>
-      )}
-      <WireField paused={paused} />
+  const controls = (
+    <div className="arcade-media">
       {!playing && <MenuMusic />}
       <button
         className="motion"
         aria-label={paused ? "Resume background" : "Pause background"}
-        onClick={() => pause(!paused)}
+        onClick={() => {
+          sessionStorage.setItem("rush-paused", paused ? "no" : "yes");
+          pause(!paused);
+        }}
       >
         {paused ? <Play /> : <Pause />}
       </button>
-      <div className="arcade-content">
-        <div className="arcade-hero">
+    </div>
+  );
+  return (
+    <main className="cloudrush-landing">
+      {launcher && (
+        <video
+          ref={video}
+          muted
+          playsInline
+          loop
+          src="/cloudrush.mp4"
+          aria-hidden
+        />
+      )}
+      <WireField paused={paused} launcher={launcher} />
+      {cup !== "#games" ? (
+        <Launcher
+          controls={controls}
+          play={(game) => {
+            if (game === "skybound") {
+              launch();
+              solo();
+              return;
+            }
+            quick.current = game;
+            if (game === "signal-rush") {
+              location.hash = "games";
+              setPlaying(true);
+            } else location.hash = game;
+          }}
+        />
+      ) : (
+        <>
           <div className="arcade-bar">
             <div
               className="arcade-brands"
@@ -289,7 +330,7 @@ export function Arcade({ launch }: { launch: () => void }) {
               <span className="jetbrains-mark" />
             </div>
             <div className="fan-links" role="navigation" aria-label="Arcade">
-              <a href="#games">Games ↓</a>
+              <a href="#home">Home</a>
               <a
                 href="https://cloud9.gg/"
                 target="_blank"
@@ -298,45 +339,59 @@ export function Arcade({ launch }: { launch: () => void }) {
                 Cloud9 ↗
               </a>
             </div>
+            {!playing && (
+              <div className="arcade-actions">
+                <button
+                  className="cup-open"
+                  onClick={() => (location.hash = "championship")}
+                >
+                  Cloud9 Championship
+                </button>
+                <button
+                  className="arena-open"
+                  onClick={() => (location.hash = "arena")}
+                >
+                  {guest && <span>{guest.name} · </span>}
+                  {guest ? "Arena" : "Enter the Arena"}
+                </button>
+              </div>
+            )}
+            {controls}
           </div>
-          <div className="fan-label">Cloud9 fan arcade</div>
-          <h1>
-            CLOUDRUSH<span>ARCADE</span>
-          </h1>
-          <p>Every second counts.</p>
-          <a href="#games" className="scroll-hint">
-            Games ↓
-          </a>
-        </div>
-        <div className="arcade-games" id="games" ref={games}>
-          {!playing ? (
-            <GamePicker
-              fall={() => {
-                location.hash = "cloudfall";
-              }}
-              launch={launch}
-              earned={earned}
-              paused={paused}
-              signal={() => {
-                setPlaying(true);
-                games.current?.scrollIntoView();
-              }}
-            />
-          ) : (
-            <>
-              <Signal
-                unlock={() => {
-                  earn(true);
-                  sessionStorage.setItem("road-nine", "yes");
-                }}
-              />
-              <button className="return" onClick={() => setPlaying(false)}>
-                ← Back to games
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+          <div className="arcade-content">
+            <div className="arcade-games" id="games" ref={games}>
+              {!playing ? (
+                <GamePicker
+                  fall={() => {
+                    location.hash = "cloudfall";
+                  }}
+                  launch={launch}
+                  earned={earned}
+                  paused={paused}
+                  signal={() => {
+                    quick.current = null;
+                    setPlaying(true);
+                    games.current?.scrollIntoView();
+                  }}
+                />
+              ) : (
+                <>
+                  <Signal
+                    quick={quick.current === "signal-rush"}
+                    unlock={() => {
+                      earn(true);
+                      sessionStorage.setItem("road-nine", "yes");
+                    }}
+                  />
+                  <button className="return" onClick={() => setPlaying(false)}>
+                    ← Back to games
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </>
+      )}{" "}
     </main>
   );
 }

@@ -1,0 +1,493 @@
+.cloudrush-landing .rush :is(header, footer, section, nav, button) {
+  all: revert;
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+}
+.cloudrush-landing .rush button {
+  cursor: pointer;
+}
+.cloudrush-landing .rush .motion {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.cloudrush-landing .rush {
+  text-align: center;
+  --gap: clamp(14px, 2.3vh, 32px);
+  overflow: auto;
+  height: 100%;
+  background: #0002;
+  text-shadow: 0 2px 8px #001026;
+  font:
+    800 15px Nunito,
+    sans-serif;
+}
+.cloudrush-landing .rush a {
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.cloudrush-landing .rush button,
+.cloudrush-landing .rush .motion {
+  letter-spacing: normal;
+  text-transform: none;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 10px;
+  transform: none;
+}
+.cloudrush-landing .rush :focus-visible {
+  outline: 3px solid white;
+  outline-offset: 4px;
+}
+.cloudrush-landing .rush header,
+.rush-brand,
+.rush-user,
+.cloudrush-landing .rush footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cloudrush-landing .rush header {
+  padding: clamp(12px, 2vh, 30px) 4vw;
+}
+.rush-brand {
+  margin-right: auto;
+  font: italic 800 24px "Barlow Condensed";
+  text-transform: uppercase;
+}
+.rush-user {
+  padding-right: 16px;
+  border-right: 1px solid #ffffff42;
+}
+.rush-user span {
+  max-width: 18vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rush-user svg {
+  width: 30px;
+  height: 30px;
+}
+.cloudrush-landing .rush .motion:hover,
+.rush-user:hover {
+  background: #ffffff16;
+}
+.cloudrush-landing .rush .motion svg {
+  width: 21px;
+}
+.cloudrush-landing .rush section {
+  min-height: 100svh;
+  padding: clamp(38px, 6vh, 85px) 4vw;
+  background: #010611c9;
+  border-top: 1px solid #88dfff35;
+}
+.cloudrush-landing .rush section:focus {
+  outline: none;
+}
+.rush-intro {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(#010710b0, transparent 27%, #0002 56%, #010611d9);
+}
+.rush-intro header {
+  background: #020811a6;
+  border-bottom: 1px solid #90dfff25;
+}
+.cloudrush-landing .rush section h2 {
+  margin: 0 0 clamp(20px, 3vh, 38px);
+  font: italic 800 clamp(32px, 4.5vw, 60px)/1 "Barlow Condensed";
+  text-transform: uppercase;
+  color: white;
+  letter-spacing: 0.01em;
+}
+.cloudrush-landing .rush section h2:nth-of-type(2) {
+  margin-top: clamp(45px, 8vh, 90px);
+}
+.cloudrush-landing .rush .rush-jump {
+  margin-top: clamp(38px, 7vh, 86px);
+  padding: 15px 27px;
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  color: #031527;
+  background: #87e1ff;
+  border-radius: 8px;
+  font: 800 20px "Barlow Condensed";
+  transition: background 0.2s;
+}
+.cloudrush-landing .rush .rush-jump:hover {
+  background: #bcf2ff;
+}
+.rush-title {
+  animation: arrive 0.55s both;
+  margin: auto;
+  padding: 50px 0;
+}
+.cloudrush-landing .rush .rush-title h1 {
+  font: 800 min(19vw, 21vh, 280px)/0.96 "Barlow Condensed";
+  letter-spacing: -0.025em;
+  transform: skew(-10deg);
+  background: none;
+  color: white;
+  -webkit-text-stroke: 0;
+  text-shadow: 0 5px 35px #010812aa;
+  margin: 18px 0 24px;
+}
+.rush-title h1 span {
+  color: #64d9ff;
+}
+.rush-title div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  letter-spacing: 0.32em;
+  font: 800 clamp(14px, 2vh, 26px) "Barlow Condensed";
+  margin-top: 12px;
+}
+.rush-title div:before,
+.rush-title div:after {
+  content: "";
+  height: 1px;
+  width: 4em;
+  background: linear-gradient(90deg, transparent, #72deff);
+}
+.rush-title div:after {
+  transform: rotate(180deg);
+}
+.rush-title p {
+  margin: 7px 0 0;
+  font-size: clamp(17px, 2.65vh, 32px);
+  color: #d6edff;
+}
+.cloudrush-landing .rush nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, clamp(490px, 68vh, 790px));
+  margin: 0 auto;
+  gap: var(--gap);
+}
+.rush-slot {
+  aspect-ratio: 1;
+  animation: arrive 0.46s 0.12s backwards;
+}
+.rush-slot:nth-child(2) {
+  animation-delay: 0.18s;
+}
+.rush-slot:nth-child(3) {
+  animation-delay: 0.24s;
+}
+.cloudrush-landing .rush .rush-slot > * {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10%;
+  padding: 0;
+  transition:
+    transform 0.25s,
+    background-color 0.25s,
+    border-color 0.25s;
+}
+.cloudrush-landing .rush nav .rush-slot > * {
+  background-color: #081b34b8;
+  border: 1px solid #d6efff4d;
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px #ffffff1f,
+    0 10px 26px #000a1c33;
+  font: 800 clamp(19px, 2.55vh, 32px) "Barlow Condensed";
+  text-shadow: 0 2px 5px #01122e;
+}
+@supports (backdrop-filter: blur(1px)) {
+  .cloudrush-landing .rush nav .rush-slot > * {
+    backdrop-filter: blur(14px);
+    background-color: #071c364f;
+  }
+}
+.rush-slot svg {
+  width: 43%;
+  height: 43%;
+  filter: drop-shadow(0 5px 8px #03102766);
+  transition: transform 0.25s;
+}
+.cloudrush-landing .rush nav .rush-slot:nth-child(2) > * {
+  background-image: radial-gradient(
+    ellipse at 50% 36%,
+    #ffc35136,
+    transparent 68%
+  );
+  border-color: #ffda859c;
+  color: #ffe19b;
+}
+@media (hover: hover) {
+  .cloudrush-landing .rush nav .rush-slot > *:hover {
+    transform: translateY(-4px);
+    background-color: #17365485;
+    border-color: #e0f7ffb8;
+  }
+  .rush-slot > :hover svg {
+    transform: scale(1.06);
+  }
+}
+.cloudrush-landing .rush nav .rush-slot > *:active {
+  transform: scale(0.97);
+  transition-duration: 80ms;
+}
+.cloudrush-landing .rush footer {
+  justify-content: center;
+  padding: 16px 0 22px;
+  color: #c7d8eb;
+  font-size: 13px;
+}
+.cloudrush-landing .rush dialog {
+  background: #08182e;
+  color: white;
+  padding: 40px 60px;
+  border: 1px solid #ffffff40;
+  border-radius: 16px;
+}
+.cloudrush-landing .rush dialog::backdrop {
+  background: #020919aa;
+}
+.cloudrush-landing .rush dialog button {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 9px;
+  }
+}
+@keyframes rushFade {
+  from {
+    opacity: 0;
+  }
+}
+.cloudrush-landing video,
+.arcade-games {
+  animation: rushFade 0.5s;
+}
+
+.cloudrush-landing .rush .rush-shortcuts {
+  display: flex;
+  width: auto;
+  margin: 0 1vw 0 0;
+  gap: clamp(4px, 1vw, 20px);
+}
+.cloudrush-landing .rush .rush-shortcuts > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: 9px;
+  font: 800 clamp(14px, 1.2vw, 19px) "Barlow Condensed";
+}
+.rush-shortcuts svg {
+  width: 21px;
+  height: 21px;
+  color: #8ce1ff;
+}
+.cloudrush-landing .rush .rush-shortcuts > :hover {
+  background: #90dfff19;
+  color: #99e7ff;
+}
+.rush-games {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  max-width: 1200px;
+  margin: auto;
+  gap: clamp(10px, 1.3vw, 22px);
+}
+.cloudrush-landing .rush .rush-games button {
+  overflow: hidden;
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  text-align: left;
+  row-gap: 15px;
+  background: #061429c9;
+  border: 1px solid #addcff50;
+  border-radius: 15px;
+  padding: 0 0 15px;
+  box-shadow: 0 8px 18px #0004;
+  transition:
+    transform 0.24s,
+    border-color 0.24s;
+  animation: arrive 0.45s backwards;
+}
+.cloudrush-landing .rush .rush-games button:nth-child(4) {
+  grid-column: 2 / span 2;
+}
+.rush-cover {
+  grid-column: 1/-1;
+  width: 100%;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border-bottom: 1px solid #ffffff20;
+}
+.rush-cover > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rush-cover.skybound img {
+  transform: scale(1.85);
+  transform-origin: 96% 52%;
+}
+.rush-game-name {
+  padding-left: 16px;
+  font: 800 clamp(21px, 2.2vw, 32px) "Barlow Condensed";
+}
+.rush-play {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  color: #031324;
+  background: #8ae4ff;
+  border-radius: 7px;
+  padding: 9px clamp(12px, 1.7vw, 26px);
+  margin-right: 15px;
+  font-size: 14px;
+}
+.cloudrush-landing .rush .rush-games button:is(:hover, :focus-visible) {
+  border-color: #90eaff;
+}
+.cloudrush-landing .rush .rush-games button:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .cloudrush-landing .rush .rush-games button:hover {
+    transform: translateY(-4px);
+  }
+}
+@media (max-width: 1000px) {
+  .cloudrush-landing .rush header {
+    flex-wrap: wrap;
+  }
+  .cloudrush-landing .rush .rush-shortcuts {
+    order: 1;
+    flex-basis: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    margin: 0;
+  }
+}
+@media (max-width: 760px) {
+  .rush-games {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .cloudrush-landing .rush .rush-games button:nth-child(4) {
+    grid-column: span 2;
+  }
+  .cloudrush-landing .rush .rush-games button:last-child {
+    grid-column: 2 / span 2;
+  }
+  .cloudrush-landing .rush .rush-shortcuts > * {
+    flex-direction: column;
+    gap: 3px;
+    padding: 0;
+    font-size: clamp(12px, 3.5vw, 16px);
+  }
+  .cloudrush-landing .rush .rush-games button {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 12px;
+    gap: 5px;
+    border-radius: 10px;
+  }
+  .rush-game-name {
+    padding: 0;
+    font-size: clamp(19px, 5vw, 26px);
+  }
+  .rush-play {
+    margin: 0;
+    width: 80%;
+    font-size: 13px;
+    padding: 7px 0;
+  }
+  .rush-cover {
+    aspect-ratio: 1.55;
+  }
+}
+@media (max-width: 680px) {
+  .cloudrush-landing .rush {
+    text-align: center;
+    --gap: 12px;
+  }
+  .cloudrush-landing .rush header {
+    gap: 4px;
+  }
+  .rush-brand {
+    font-size: 19px;
+    gap: 5px;
+  }
+  .rush-brand svg {
+    width: 27px;
+  }
+  .rush-user {
+    gap: 4px;
+    font-size: 12px;
+    padding-right: 6px;
+  }
+  .rush-user svg {
+    width: 22px;
+  }
+  .cloudrush-landing .rush .arcade-media {
+    gap: 0;
+  }
+
+  .cloudrush-landing .rush nav .rush-slot > * {
+    font-size: clamp(14px, 3.95vw, 18px);
+    border-radius: 12px;
+  }
+  .cloudrush-landing .rush .rush-experiences {
+    gap: 7px;
+  }
+  .rush-title div {
+    letter-spacing: 0.23em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cloudrush-landing .rush *,
+  .cloudrush-landing video,
+  .arcade-games {
+    animation: none !important;
+    transition: none !important;
+  }
+  .cloudrush-landing .rush nav .rush-slot > *:hover,
+  .rush-slot > :hover svg {
+    transform: none;
+  }
+}
+.cloudrush-landing:has(.rush) {
+  background: #000;
+}
+.cloudrush-landing:has(.rush) video {
+  filter: hue-rotate(96deg) saturate(1.18) brightness(1.05);
+}
+.cloudrush-landing .rush dialog button {
+  padding: 10px;
+}
+.cloudrush-landing .rush .rush-user {
+  padding-right: 10px;
+}

@@ -5,7 +5,7 @@ import "./picker.css";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-function SignalArt() {
+export function SignalArt() {
   return (
     <svg
       className="arena-art"
