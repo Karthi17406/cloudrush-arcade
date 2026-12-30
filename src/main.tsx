@@ -1,3 +1,4 @@
+import { apiFetch } from "./backend";
 import { SoloReturn } from "./SoloReturn";
 import { WireField } from "./WireField";
 import { ascent } from "./client";
@@ -221,7 +222,7 @@ function Board() {
     [error, E] = useState(false);
   useEffect(() => {
     let ok = true;
-    fetch(
+    apiFetch(
       "/board?mode=" +
         (team ? "team" : "solo") +
         "&fast=" +

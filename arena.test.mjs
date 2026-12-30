@@ -304,7 +304,9 @@ test("cross-game history, personal bests and unique awards survive handoff, rest
     [
       "First Game",
       "Personal Record",
-      "Precision Master", "Locked On", "Lightning Reflexes",
+      "Precision Master",
+      "Locked On",
+      "Lightning Reflexes",
       "Survival Specialist",
       "Five-Game Explorer",
     ].sort(),
@@ -980,4 +982,242 @@ test("retired invites preserve membership but cannot admit new players, even aft
     player: player.id,
   });
   expect(await member.send("cups")).toEqual([]);
+});
+
+test("private lobby recovery, atomic transfer, rotation, capacity and authority", async () => {
+  const a = client(),
+    b = client(),
+    c = client();
+  for (const [i, user] of [a, b, c].entries())
+    await user.send("profile", { ...profile, name: "Player" + i });
+  const open = (user) => user.send("cup", { private: true });
+  const first = await open(a),
+    spare = await open(b);
+  expect(first.players).toHaveLength(1);
+  expect(first.size).toBe(2);
+  expect((await open(a)).code).toBe(first.code);
+  const path = (e) => "cup/" + e.code + "/";
+  const next = await a.send(path(first) + "regenerate", { rev: first.rev });
+  await b.send(path(first) + "join", {}, 410);
+  await b.send(path(first) + "watch", {}, 410);
+  await b.send("display/" + first.code, undefined, 404);
+  await b.send("cup/not-a-code/join", {}, 404);
+  expect((await open(b)).code).toBe(spare.code);
+  const route = path(next);
+  for (const size of [1, 3, 6, 16, "4"])
+    await a.send(route + "resize", { rev: next.rev, size }, 409);
+  const eight = await a.send(route + "resize", { rev: next.rev, size: 8 });
+  expect(eight.size).toBe(8);
+  const two = await a.send(route + "resize", { rev: eight.rev, size: 2 });
+  const joined = await b.send(route + "join", {});
+  expect(joined.players).toHaveLength(2);
+  await b.send(path(spare) + "watch", {}, 404);
+  await a.send(route + "regenerate", { rev: two.rev }, 409);
+  await a.send(route + "regenerate", { rev: joined.rev }, 409);
+  await a.send(route + "start", { rev: joined.rev }, 409);
+  await b.send(route + "resize", { rev: joined.rev, size: 4 }, 403);
+  await b.send(route + "identity", { ...profile, name: " player0 " }, 409);
+  expect((await b.send("me")).player.name).toBe("Player1");
+  await b.send(route + "checkin", {});
+  const edited = await b.send(route + "identity", {
+    ...profile,
+    name: "Raven",
+    avatar: 3,
+  });
+  expect(edited.players[1]).toMatchObject({
+    name: "Raven",
+    avatar: 3,
+    ready: false,
+  });
+  expect((await b.send("me")).player.name).toBe("Raven");
+  const third = await open(c);
+  await c.send(route + "join", {}, 409);
+  await a.send(path(third) + "join", {}, 409);
+  expect((await open(c)).code).toBe(third.code);
+  await stop();
+  await start();
+  expect((await open(b)).code).toBe(next.code);
+  expect((await open(a)).admin).toBe(true);
+  await b.send(route + "leave", {});
+  expect((await open(b)).code).not.toBe(next.code);
+});
+test("private idle expiry spares active lobbies and archives interrupted competitions", async () => {
+  const a = client(),
+    b = client(),
+    c = client();
+  for (const [i, user] of [a, b, c].entries())
+    await user.send("profile", { ...profile, name: "Player" + i });
+  const start = async (user) =>
+    (await user.send("cup", { private: true })).code;
+  const code = await start(a),
+    idle = await start(c);
+  const path = "cup/" + code + "/";
+  now += 1700000;
+  await a.send(path + "watch", {});
+  now += 130000;
+  eventRouter.tickChampionships();
+  await c.send("cup/" + idle + "/join", {}, 404);
+  expect(await start(a)).toBe(code);
+  const joined = await b.send(path + "join", {});
+  await a.send(path + "checkin", {});
+  await b.send(path + "checkin", {});
+  await a.send(path + "start", { rev: joined.rev });
+  now += 86401000;
+  eventRouter.tickChampionships();
+  expect((await a.send(path + "watch", {})).phase).toBe("ended");
+  expect(await start(a)).not.toBe(code);
+});
+
+for (const [format, sizes] of Object.entries({
+  flexible: [2, 3, 4, 5, 7, 8, 16],
+  fixed: [2, 4, 8],
+  rival: [2],
+})) {
+  for (const size of sizes)
+    test(
+      format + " " + size + " synchronized verified players",
+      async () => {
+        const users = new Map();
+        for (let i = 0; i <= size; i++) {
+          const user = client(),
+            { player } = await user.send("profile", {
+              ...profile,
+              name: "Fan" + i,
+            });
+          users.set(player.id, user);
+        }
+        const [host, other, ...rest] = users.values(),
+          outsider = rest.at(-1) ?? [...users.values()].at(-1);
+        const options = { private: true, format, size };
+        const room = await host.send("cup", options);
+        expect(room.code).toMatch(/^[A-F0-9]{32}$/);
+        expect((await host.send("cup", options)).id).toBe(room.id);
+        const act = (u, a, b = {}, status) =>
+          u.send("cup/" + room.code + "/" + a, b, status);
+        const view = () => host.send("display/" + room.display);
+        await act(host, "start", { rev: room.rev }, 409);
+        const entrants = [...users.values()].slice(0, size);
+        await Promise.all(entrants.slice(1).map((u) => act(u, "join")));
+        if (format !== "flexible" || size === 16)
+          await act(outsider, "join", {}, 409);
+        const rounds = format === "fixed" ? Math.log2(size) : 3;
+        let state = await view();
+        for (let i = 0; i < rounds; i++) {
+          if (i === 0 || format === "rival") {
+            if (i) state = await act(host, "rematch", { rev: state.rev });
+            await Promise.all(entrants.map((u) => act(u, "checkin")));
+            await act(other, "start", { rev: state.rev }, 403);
+            state = await act(host, "start", { rev: state.rev });
+            await act(outsider, "join", {}, 409);
+            await outsider.send("invitation/" + room.code, undefined, 409);
+          }
+          state = await act(host, "reveal", { rev: state.rev });
+          now += 4000;
+          eventRouter.tickChampionships();
+          state = await view();
+          const { config, id, ids } = state.current;
+          expect(ids.length).toBe(format === "fixed" ? size / 2 ** i : size);
+          const attempts = await Promise.all(
+            ids.map(async (pid) => {
+              const user = users.get(pid),
+                snapshot = await act(user, "ready", { round: id });
+              expect(snapshot.current.config).toEqual(config);
+              return { user, attemptId: snapshot.current.attempt };
+            }),
+          );
+          expect(new Set(attempts.map((x) => x.attemptId)).size).toBe(
+            ids.length,
+          );
+          const live = await act(host, "launch", { rev: state.rev });
+          const batches =
+            config.game === "cloudfall"
+              ? [
+                  {
+                    inputs: Array(575).fill(49),
+                    final: true,
+                    ms: Math.ceil((575 * 1000) / config.tickRate),
+                  },
+                ]
+              : replayBatches(config);
+          for (const { ms, inputs, final, at } of batches) {
+            now = live.current.start + ms;
+            await Promise.all(
+              attempts.map(({ user, attemptId }) =>
+                act(user, final ? "finish" : "input", {
+                  attemptId,
+                  config,
+                  inputs,
+                  at,
+                }),
+              ),
+            );
+          }
+          state = await view();
+          expect(state.rounds).toHaveLength(i + 1);
+          expect(state.rounds[i].winners.length).toBe(
+            format === "fixed" ? ids.length / 2 : 1,
+          );
+          expect(
+            (await attempts[0].user.send("stats")).verified[0],
+          ).toMatchObject({
+            mode: format === "rival" ? "rival-arena" : "championship",
+            sessionId: id,
+            normalizedScore: state.rounds[i].results[ids[0]].points,
+          });
+          if (format === "flexible")
+            for (const row of state.standing)
+              expect(row.total).toBe(
+                state.rounds.reduce(
+                  (sum, r) => sum + r.results[row.id].points,
+                  0,
+                ),
+              );
+        }
+        expect(state.phase).toBe("podium");
+        if (format !== "rival")
+          expect(state.champion).toBe(
+            state.players.find((p) => p.lot === 1).id,
+          );
+        else expect(state.champion).toBe(state.rounds[2].winners[0]);
+      },
+      90000,
+    );
+}
+
+test("invitation seating, host transfer, expiry and active lobby conflicts", async () => {
+  const first = client(),
+    other = client(),
+    extra = client();
+  for (const [i, user] of [first, other, extra].entries())
+    await user.send("profile", { ...profile, name: "Crew" + i });
+  for (const size of [0, 1, 3, 6, 16, "2"])
+    await first.send("cup", { private: true, format: "fixed", size }, 400);
+  await first.send("cup", { private: true, format: "unknown" }, 400);
+  const settings = { private: true, format: "flexible" };
+  const [room, repeated] = await Promise.all([
+    first.send("cup", settings),
+    first.send("cup", settings),
+  ]);
+  expect(room.code).toBe(repeated.code);
+  const url = "cup/" + room.code + "/",
+    check = "invitation/" + room.code;
+  const spare = await other.send("cup", { private: true, format: "rival" });
+  expect((await other.send(check)).member).toBe(false);
+  const joined = await other.send(url + "join", {});
+  await extra.send("invitation/" + spare.code, undefined, 404);
+  expect((await other.send(check)).member).toBe(true);
+  await first.send(url + "regenerate", { rev: joined.rev }, 409);
+  await first.send(url + "resize", { rev: joined.rev, size: 4 }, 409);
+  await first.send(
+    url + "remove",
+    { rev: joined.rev, player: joined.players[1].id },
+    409,
+  );
+  const state = await first.send(url + "leave", {});
+  expect(state.host).toBe(false);
+  expect((await other.send(url + "watch", {})).host).toBe(true);
+  await first.send(url + "start", { rev: state.rev }, 403);
+  now += 1800001;
+  await extra.send(check, undefined, 404);
+  expect((await other.send("cups")).length).toBe(0);
 });

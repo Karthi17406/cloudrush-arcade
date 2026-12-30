@@ -45,7 +45,7 @@ try {
       await p.locator(".picker").waitFor();
     };
     await patterns(p, [53]);
-    await p.goto(server.url + "/#arena");
+    await p.goto(server.url + "/#arena/legacy");
     await p.getByLabel("Nickname").fill("Zephyr");
     await click("Manta");
     await click("Enter the Arena");

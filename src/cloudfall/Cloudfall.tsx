@@ -1,3 +1,4 @@
+import { apiFetch } from "../backend";
 import { useContext } from "react";
 import { FromSolo } from "../SoloReturn";
 import { WireField } from "../WireField";
@@ -101,7 +102,7 @@ function Scores() {
     const abort = new AbortController();
     show([]);
     note("Loading…");
-    fetch(
+    apiFetch(
       tab === "arcade" ? "/arcade/points" : "/cloudfall/board?mode=" + tab,
       { signal: abort.signal },
     )
@@ -254,7 +255,7 @@ export default function Cloudfall({
   useEffect(() => {
     if (competition || page !== "count" || c.run.mode === "practice") return;
     const cancel = new AbortController();
-    fetch("/cloudfall/board?mode=" + c.run.mode, { signal: cancel.signal })
+    apiFetch("/cloudfall/board?mode=" + c.run.mode, { signal: cancel.signal })
       .then((r) => r.json())
       .then(load)
       .catch(() => {});
@@ -346,7 +347,7 @@ export default function Cloudfall({
         id: c.challenge?.result?.config.attemptId ?? attemptId(),
       });
       place("Submitting…");
-      fetch("/cloudfall/run?" + params, {
+      apiFetch("/cloudfall/run?" + params, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body: c.challenge?.replayInputs() ?? new Int8Array(c.inputs),

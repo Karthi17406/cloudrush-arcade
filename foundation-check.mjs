@@ -100,12 +100,16 @@ try {
   await click("More navigation");
   await click("Cloud9 Championship");
   await click("Online Mode");
+  await click("Create Invitation Link");
+  await click("Flexible Room");
   await p.getByLabel("Nickname").fill("Zephyr");
-  await p.getByLabel("Avatar").selectOption({ label: "Manta" });
-  await click("Create player");
-  await click("Continue");
+
+  await click("Create Room");
+  await p.getByLabel("Invitation link").waitFor();
+  await p.getByLabel("Nickname").waitFor({ state: "hidden" });
   const { player } = await profile();
-  assert.equal(player.avatar, 2);
+  assert.equal(player.name, "Zephyr");
+  assert.ok(player.avatar >= 0 && player.avatar < 4);
   await p.getByRole("link", { name: /Home/ }).click();
   await p.locator('.rush-experiences a[href="#games"]').click();
   await click("Play now — CloudPulse");

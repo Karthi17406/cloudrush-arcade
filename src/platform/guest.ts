@@ -1,8 +1,9 @@
+import { apiFetch } from "../backend";
 export const changes = new BroadcastChannel("cr-handoff");
 export type Guest = { id: string; name: string; avatar: number; color: number };
 export let guest: Guest | null = null;
 export async function request<T>(path: string, body?: object): Promise<T> {
-  const response = await fetch("/arena/" + path, {
+  const response = await apiFetch("/arena/" + path, {
     cache: "no-store",
     keepalive: path === "runs",
     headers: {
@@ -17,7 +18,10 @@ export async function request<T>(path: string, body?: object): Promise<T> {
     activate(null);
     location.reload();
   }
-  if (!response.ok) throw Error(data.error || "Arena unavailable");
+  if (!response.ok)
+    throw Object.assign(Error(data.error || "Arena unavailable"), {
+      active: data.active,
+    });
   return data;
 }
 export function clearGuest() {

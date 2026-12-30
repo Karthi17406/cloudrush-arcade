@@ -30,6 +30,8 @@ try {
       await p
         .getByRole("button", { name: "Enter the Arena", exact: true })
         .click();
+      await p.getByText("Create Invitation Link").waitFor();
+      await p.goto(server.url + "/#arena/legacy");
       return p;
     }),
   );

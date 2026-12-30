@@ -38,7 +38,7 @@ try {
   };
   const click = (p, name) =>
     p.getByRole("button", { name, exact: true }).click();
-  await host.goto(server.url + "/#championship/online");
+  await host.goto(server.url + "/#organizer");
   await click(host, "Preview spin");
   await host.getByText(/Preview only ·/).waitFor();
   assert.equal(
@@ -46,7 +46,7 @@ try {
     0,
   );
   await shot(host, "preview");
-  await host.getByText("Organize", { exact: true }).click();
+
   await host.getByLabel("Event name").fill("Cloud9 Fan Finals");
   await host.getByLabel("Organizer key").fill(process.env.ARENA_KEY);
   await click(host, "Create championship");
@@ -54,14 +54,14 @@ try {
   await player.goto(server.url + "/#championship/" + old);
   await click(player, "Join event");
   await click(player, "Confirm ready");
-  await host.goto(server.url + "/#championship/online");
+  await host.goto(server.url + "/#organizer");
   await host.reload();
   await host.getByText("My events").click();
   await host.getByText(old, { exact: true }).waitFor();
   const stored = await host.context().storageState();
   await host.context().close();
   host = await make("", 1280, stored);
-  await host.goto(server.url + "/#championship/online");
+  await host.goto(server.url + "/#organizer");
   await host.getByText("My events").click();
   await click(host, "Copy code");
   await host.getByText("Copied!").waitFor();
@@ -96,7 +96,7 @@ try {
   await tv.locator('.cup[data-phase="lobby"]').waitFor();
   assert.equal(await tv.getByText("Regenerate code").count(), 0);
   await shot(tv, "watch");
-  await player.goto(server.url + "/#championship/online");
+  await player.goto(server.url + "/#organizer");
   await player.getByText("My events").click();
   await click(player, "Show QR code");
   await shot(player, "mobile");

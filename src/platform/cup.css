@@ -751,3 +751,8 @@
 .cup :is(.spin9, .saved9, .event-title) [role="status"] {
   color: #77f6ca;
 }
+.cup .event-title strong {
+  font-size: clamp(24px, 4vw, 42px);
+  display: block;
+  letter-spacing: 0.06em;
+}

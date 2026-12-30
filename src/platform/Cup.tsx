@@ -1,3 +1,11 @@
+import {
+  shareLink,
+  Invitations,
+  LinkActions,
+  invite,
+  type Format,
+} from "./Invitations";
+import { backend } from "../backend";
 import { Booth, Formats } from "./Booth";
 import { publish } from "./gameEvents";
 import { WireField } from "../WireField";
@@ -42,6 +50,13 @@ type Round = {
   winners?: string[];
 };
 type EventState = {
+  livePoints?: Record<string, number>;
+  format?: Format;
+  hostId?: string;
+  series?: { winners: string[] };
+  seriesChampion?: string;
+
+  private?: boolean;
   name: string;
   host: boolean;
   readyCount: number;
@@ -190,6 +205,16 @@ function Board({ e }: { e: EventState }) {
       ))}
     </div>
   );
+  if (e.size === 2)
+    return (
+      <div className="board">
+        {pair(
+          "Grand final",
+          e.rounds[0] ?? r,
+          e.players.map((p) => p.id),
+        )}
+      </div>
+    );
   return (
     <>
       <div className="board">
@@ -341,6 +366,8 @@ type SavedEvent = Pick<
   | "phase"
   | "demo"
   | "size"
+  | "format"
+  | "private"
   | "readyCount"
 > & { created: number; joined: number };
 const phases: Record<string, string> = {
@@ -356,14 +383,10 @@ const phases: Record<string, string> = {
   ended: "Ended",
 };
 function QR({ code }: { code: string }) {
-  const href = "#championship/" + code;
+  const href = code.length === 32 ? invite(code) : "#championship/" + code;
   return (
     <div className="invite9">
-      <QRCodeSVG
-        marginSize={4}
-        size={142}
-        value={location.origin + location.pathname + href}
-      />
+      <QRCodeSVG marginSize={4} size={142} value={invite(code)} />
       <a href={href}>Player invite</a>
     </div>
   );
@@ -403,11 +426,20 @@ function Regenerate({
   event,
   onChange,
 }: {
-  event: Pick<SavedEvent, "rev" | "code" | "phase" | "demo" | "admin">;
+  event: Pick<
+    SavedEvent,
+    "rev" | "code" | "phase" | "demo" | "admin" | "private" | "format"
+  > & { joined?: number; players?: Player[] };
   onChange: (data: EventState) => void;
 }) {
   const [busy, setBusy] = useState(false),
     [error, warn] = useState("");
+  if (event.format) return null;
+  if (
+    event.private &&
+    (event.phase !== "lobby" || (event.joined ?? event.players?.length) !== 1)
+  )
+    return null;
   if (!event.admin || event.demo || !["lobby", "break"].includes(event.phase))
     return null;
   return (
@@ -467,10 +499,7 @@ function MyEvents() {
       ) : !list ? (
         <p>Loading…</p>
       ) : !list.length ? (
-        <p>
-          No events yet. <a href="#organizer">Create an event</a> or join with a
-          host’s code.
-        </p>
+        <p>No saved events yet.</p>
       ) : (
         list.map((item) => (
           <div className="saved9" key={item.id}>
@@ -483,28 +512,38 @@ function MyEvents() {
             </time>
             <small>
               {item.demo ? "Demo" : item.host ? "Hosting" : "Joined"} ·{" "}
-              {phases[item.phase]} · {item.joined}/{item.size} joined ·{" "}
+              {phases[item.phase]} · {item.joined}
+              {item.format !== "flexible" && "/" + item.size} joined ·{" "}
               {item.readyCount} ready
             </small>
             <div>
-              <strong>{item.code}</strong>
-              <CopyCode key={item.code} code={item.code} />
+              {item.format ? (
+                item.phase === "lobby" && <LinkActions code={item.code} />
+              ) : (
+                <>
+                  <strong>{item.code}</strong>
+                  <CopyCode key={item.code} code={item.code} />
+                </>
+              )}
               <a
                 href={
-                  (item.host && !item.demo ? "#organizer/" : "#championship/") +
-                  item.code
+                  (item.host && !item.demo && !item.private
+                    ? "#organizer/"
+                    : "#championship/") + item.code
                 }
               >
                 Resume event →
               </a>
             </div>
-            <button
-              className="copy9"
-              aria-expanded={qr === item.id}
-              onClick={() => show(qr === item.id ? "" : item.id)}
-            >
-              {qr === item.id ? "Hide QR code" : "Show QR code"}
-            </button>
+            {(!item.format || item.phase === "lobby") && (
+              <button
+                className="copy9"
+                aria-expanded={qr === item.id}
+                onClick={() => show(qr === item.id ? "" : item.id)}
+              >
+                {qr === item.id ? "Hide QR code" : "Show QR code"}
+              </button>
+            )}
             <Regenerate
               event={item}
               onChange={(data) => {
@@ -529,16 +568,93 @@ function MyEvents() {
 export default function Cup({ route }: { route: string }) {
   if (route === "#championship") return <Formats />;
   if (route === "#championship/booth") return <Booth Wheel={Wheel} />;
+  if (
+    route === "#championship/online" ||
+    route === "#arena" ||
+    route === "#join" ||
+    route.startsWith("#join/")
+  )
+    return <Invitations route={route} />;
+  return <OnlineCup route={route} />;
+}
+function PlayerFields() {
   return (
-    <OnlineCup
-      route={route === "#championship/online" ? "#championship" : route}
-    />
+    <>
+      <label>
+        Nickname
+        <input
+          name="name"
+
+          required
+          maxLength={14}
+        />
+      </label>
+      <div className="links9">
+        <label>
+          Avatar
+          <select name="avatar">
+            {names.map((name, i) => (
+              <option key={name} value={i}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Colour
+          <select name="color">
+            {colors.map((c, i) => (
+              <option key={c} value={i}>
+                {["Sky", "Mint", "Gold", "Rose", "Violet", "Snow"][i]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </>
+  );
+}
+function Share({ code }: { code: string }) {
+  const [message, set] = useState("");
+  useEffect(() => {
+    if (message === "Invitation link copied") {
+      const timer = setTimeout(() => set(""), 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [message]);
+  const url = invite(code);
+  return (
+    <>
+      <button
+        className="copy9"
+        onClick={async () => {
+          try {
+            if (await shareLink(code)) set("Invitation link copied");
+          } catch (err) {
+            if ((err as Error).name !== "AbortError") set(url);
+          }
+        }}
+      >
+        Share invitation
+      </button>
+      {message && <small role="status">{message}</small>}
+    </>
   );
 }
 function OnlineCup({ route }: { route: string }) {
-  const [mode, key] = route.split("/"),
+  // Some share sheets copied the old invitation caption after the URL.
+  const legacy =
+    /^#championship\/([a-f0-9]{10})%20Join%20my%20championship%20(?:%C2%B7|·)%20\1$/i.exec(
+      route,
+    );
+  const [mode, key] = legacy
+      ? ["#championship", legacy[1].toUpperCase()]
+      : route.split("/"),
     spectator = mode === "#spectator",
     org = mode === "#organizer";
+  useEffect(() => {
+    if (legacy) location.replace("#championship/" + key);
+  }, [route]);
   const [person, identify] = useState(guest),
     [secret, reveal] = useState(""),
     [error, warn] = useState(""),
@@ -571,6 +687,7 @@ function OnlineCup({ route }: { route: string }) {
       location.replace("#spectator/" + data.display);
       return;
     }
+    if (!latest.current) warn("");
     latest.current = data.now;
     setEvent(data);
     disconnect(false);
@@ -595,6 +712,12 @@ function OnlineCup({ route }: { route: string }) {
   ) {
     const before = performance.now();
     const data = await request<EventState>("cup/" + key + "/" + action, body);
+    if (action === "leave") {
+      location.replace(
+        e?.format === "rival" ? "#arena" : "#championship/online",
+      );
+      return;
+    }
     update(data, before);
     warn("");
     record("");
@@ -604,11 +727,11 @@ function OnlineCup({ route }: { route: string }) {
   }
   useEffect(() => {
     if (!key || (!person && !spectator) || secret) return;
-    if (!/^[A-F0-9]{10}$/.test(key)) {
+    if (!/^(?:[A-F0-9]{10}|[A-F0-9]{32})$/.test(key)) {
       warn("Check the code");
       return;
     }
-    const socket = io("/arena");
+    const socket = io(backend("/arena"), { withCredentials: true });
     let busy = false,
       disposed = false,
       lastFetch = -1000;
@@ -623,8 +746,18 @@ function OnlineCup({ route }: { route: string }) {
         );
         if (!disposed) update(data, before);
       } catch (err) {
-        disconnect(true);
-        if (!latest.current) warn((err as Error).message);
+        if (disposed) return;
+        const message = (err as Error).message;
+        if (/Unknown event|invite has changed/.test(message)) {
+          disposed = true;
+          socket.disconnect();
+          disconnect(false);
+          setEvent(undefined);
+          warn(message);
+        } else {
+          disconnect(true);
+          if (!latest.current) warn(message);
+        }
       } finally {
         busy = false;
       }
@@ -651,6 +784,8 @@ function OnlineCup({ route }: { route: string }) {
     if (key && sessionStorage.getItem("cup:newCode") === key) {
       sessionStorage.removeItem("cup:newCode");
       changed(true);
+      const timer = setTimeout(() => changed(false), 4000);
+      return () => clearTimeout(timer);
     }
   }, [key]);
   const screen = useRef<HTMLDivElement>(null);
@@ -703,6 +838,10 @@ function OnlineCup({ route }: { route: string }) {
     !r.results[id] &&
     e.phase === "live"
   ) {
+    const rank =
+      e.format === "flexible"
+        ? liveRows(e).findIndex((row) => row.id === id) + 1
+        : 0;
     const rules = r.config,
       attemptId = r.attempt,
       config = { ...rules, sessionId: r.id, attemptId, playerId: id };
@@ -725,7 +864,14 @@ function OnlineCup({ route }: { route: string }) {
                 ),
             }}
             onChallengeEvent={(event) => {
-              publish(event, e.demo ? "exhibition" : "championship");
+              publish(
+                event,
+                e.demo
+                  ? "exhibition"
+                  : e.format === "rival"
+                    ? "rival-arena"
+                    : "championship",
+              );
               if (
                 event.type === "progress" &&
                 performance.now() - progress.current > 500
@@ -745,6 +891,7 @@ function OnlineCup({ route }: { route: string }) {
             rules={rules}
             channel="cup"
             exhibition={e.demo}
+            rival={e.format === "rival"}
             code={key}
             complete={complete}
           />
@@ -762,9 +909,17 @@ function OnlineCup({ route }: { route: string }) {
               Void
             </button>
           )}
-          {stages[n]} · Provisional {r.live[id] ?? 0} ·{" "}
-          {Object.keys(r.results).length}/{r.ids.length} finished{" "}
-          {offline && " · Reconnecting"} {error}
+          {e.format === "flexible"
+            ? "R" + (n + 1) + " · #" + rank
+            : e.format === "fixed"
+              ? ["Final", "Semifinals", "Quarterfinals"][
+                  Math.log2(r.ids.length) - 1
+                ]
+              : e.size === 2
+                ? "Grand final"
+                : stages[n]}{" "}
+          · Provisional {r.live[id] ?? 0} · {Object.keys(r.results).length}/
+          {r.ids.length} finished {offline && " · Reconnecting"} {error}
         </div>
       </div>
     );
@@ -772,7 +927,11 @@ function OnlineCup({ route }: { route: string }) {
   const button = (action: string, label: string, disabled = false) => (
     <button
       className={
-        ["start", "reveal", "launch"].includes(action) ? "primary9" : undefined
+        action === "leave"
+          ? "secondary9"
+          : ["start", "reveal", "launch"].includes(action)
+            ? "primary9"
+            : undefined
       }
       disabled={disabled || !!pending}
       onClick={() => {
@@ -791,7 +950,25 @@ function OnlineCup({ route }: { route: string }) {
       (x) => r.ready.includes(x) && e.players.find((p) => p.id === x)?.online,
     );
   const game = r?.config.game;
-  const missing = e ? e.size - e.players.length : 0;
+  const missing = e
+    ? Math.max(0, (e.format === "flexible" ? 2 : e.size) - e.players.length)
+    : 0;
+  const steps =
+    e?.format === "flexible"
+      ? ["Round 1", "Round 2", "Round 3"]
+      : e?.format === "fixed"
+        ? ["Quarterfinals", "Semifinals", "Final"].slice(-Math.log2(e.size))
+        : e?.format === "rival"
+          ? ["Match " + (n + Number(!winner))]
+          : e?.size === 2
+            ? ["Final"]
+            : ["01", "02", "03", "Semis", "Final"];
+  const stageName = e?.format
+    ? steps[e.format === "rival" ? 0 : n]
+    : e?.size === 2
+      ? "Grand final"
+      : stages[n];
+
   const unready = e ? e.players.length - e.readyCount : 0;
   const canSpin = e?.phase === "wheel" || e?.phase === "break";
   const code = spectator ? e?.display : e?.code;
@@ -829,14 +1006,9 @@ function OnlineCup({ route }: { route: string }) {
           </p>
         )}
         {offline && <b role="status">Connection interrupted · Reconnecting</b>}
-        {!key && (
+        {!key && (org || spectator) && (
           <div className="links9 tabs9">
-            <a
-              aria-current={mode === "#championship"}
-              href="#championship/online"
-            >
-              Play
-            </a>
+            <a href="#championship/online">Play</a>
             <a aria-current={org} href="#organizer">
               Organize
             </a>
@@ -845,7 +1017,9 @@ function OnlineCup({ route }: { route: string }) {
             </a>
           </div>
         )}
-        {!e ? (
+        {!e && key && person && !secret ? (
+          !error && <p>Opening event…</p>
+        ) : !e ? (
           <div className="intro9">
             <div>
               <small>
@@ -856,11 +1030,17 @@ function OnlineCup({ route }: { route: string }) {
                     : "Cloud9 Championship"}
               </small>
               <div className="headline" role="heading" aria-level={1}>
-                {org ? "CREATE AN" : spectator ? "WATCH AN" : "THE ULTIMATE"}
+                {org ? "CREATE AN" : spectator ? "WATCH AN" : "JOIN AN"}
                 <br />
-                <em>{org || spectator ? "EVENT" : "FAN GAUNTLET"}</em>
+                <em>EVENT</em>
               </div>
-              <p>3 games. 4 semifinalists. 1 champion.</p>
+              <p>
+                {org
+                  ? "3 games. 4 semifinalists. 1 champion."
+                  : spectator
+                    ? "Follow a championship live."
+                    : "Choose a player name to open your invitation."}
+              </p>
               {!person && !spectator ? (
                 <form
                   onSubmit={(ev) => {
@@ -879,38 +1059,9 @@ function OnlineCup({ route }: { route: string }) {
                     );
                   }}
                 >
-                  <label>
-                    Nickname
-                    <input name="name" required maxLength={14} />
-                  </label>
-                  <div className="links9">
-                    <label>
-                      Avatar
-                      <select name="avatar">
-                        {names.map((name, i) => (
-                          <option key={name} value={i}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Colour
-                      <select name="color">
-                        {colors.map((c, i) => (
-                          <option key={c} value={i}>
-                            {
-                              ["Sky", "Mint", "Gold", "Rose", "Violet", "Snow"][
-                                i
-                              ]
-                            }
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
+                  <PlayerFields />
                   <button>Create player</button>{" "}
-                  <a href="#arena">Resume player</a>
+                  <a href="#arena/profile">Resume player</a>
                 </form>
               ) : secret ? (
                 <>
@@ -925,7 +1076,7 @@ function OnlineCup({ route }: { route: string }) {
                   {person && !spectator && (
                     <>
                       <Face p={person as Player} />
-                      <a href="#arena">Edit or switch player</a>
+                      <a href="#arena/profile">Edit or switch player</a>
                       <MyEvents />
                     </>
                   )}
@@ -982,6 +1133,13 @@ function OnlineCup({ route }: { route: string }) {
                         Organizer key
                         <input required type="password" name="password" />
                       </label>
+                      <button
+                        type="button"
+                        className="secondary9"
+                        onClick={() => handle(create(true))}
+                      >
+                        Judge demo • Play with 7 bots
+                      </button>
                       <button disabled={pool.length < 3 || !!pending}>
                         Create championship
                       </button>
@@ -1019,18 +1177,6 @@ function OnlineCup({ route }: { route: string }) {
                           {spectator ? "Watch event" : "Open event"}
                         </button>
                       </form>
-                      {!spectator && (
-                        <>
-                          <button
-                            className="secondary9"
-                            disabled={!!pending}
-                            onClick={() => handle(create(true))}
-                          >
-                            Judge demo • Play with 7 bots
-                          </button>
-                          <p>Exhibition only • You host and play.</p>
-                        </>
-                      )}
                     </>
                   )}
                 </>
@@ -1038,14 +1184,73 @@ function OnlineCup({ route }: { route: string }) {
             </div>
             {spectator ? <Wheel /> : <Preview />}
           </div>
+        ) : e.private && e.phase === "lobby" ? (
+          <div className="private-room">
+            <small>CloudRush · {spectator ? "Watch Live" : "Online"}</small>
+            <div className="headline" role="heading" aria-level={1}>
+              {e.name}
+            </div>
+            {!spectator && mine && <LinkActions code={e.code} />}
+            <div className="caption">
+              {e.players.length}
+              {e.format === "flexible"
+                ? e.players.length === 1
+                  ? " player"
+                  : " players"
+                : " / " + e.size + " joined"}{" "}
+              · {e.readyCount} ready
+            </div>
+            <div className="roster">
+              {e.players.map((p) => (
+                <div key={p.id}>
+                  <Face p={p} />
+                  {p.id === e.hostId && <small>Host</small>}
+                  <span>
+                    {!p.online ? "Offline" : p.ready ? "✓ Ready" : "Waiting"}
+                  </span>
+                  {e.admin && !e.rounds.length && p.id !== id && !p.online && (
+                    <button
+                      className="remove9"
+                      aria-label={"Remove " + p.name}
+                      onClick={() =>
+                        handle(act("remove", { player: p.id, rev: e.rev }))
+                      }
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            {mine &&
+              button("checkin", mine.ready ? "Ready ✓" : "Ready", !!mine.ready)}
+            {e.admin &&
+              button(
+                "start",
+                e.format === "rival" ? "Start Match" : "Start Championship",
+                !!missing || !!unready,
+              )}
+            {mine && button("leave", "Leave Room")}
+            {!mine && !spectator && <a href={"#join/" + key}>Join Room</a>}
+          </div>
         ) : (
           <>
             {e.phase !== "lobby" && (
               <div className="track9">
-                {["01", "02", "03", "Semis", "Final"].map((step, i) => (
+                {steps.map((step, i) => (
                   <div
                     key={step}
-                    className={i < n ? "passed" : i === n ? "current" : ""}
+                    className={
+                      e.format === "rival"
+                        ? winner
+                          ? "passed"
+                          : "current"
+                        : i < n
+                          ? "passed"
+                          : i === n
+                            ? "current"
+                            : ""
+                    }
                   >
                     {step}
                   </div>
@@ -1069,22 +1274,35 @@ function OnlineCup({ route }: { route: string }) {
                     : winner
                       ? "Champion"
                       : e.phase === "ended"
-                        ? "Cancelled"
-                        : stages[n]}
+                        ? "Closed"
+                        : stageName}
                 </div>
               </div>
-              <div>
-                <small>{spectator ? "Display" : "Event"} code</small>
-                <strong>{code}</strong>
-                <CopyCode code={code!} />
-                {!spectator && (
-                  <Regenerate
-                    event={e}
-                    onChange={(data) => update(data, performance.now())}
-                  />
-                )}
-                {updated && <small role="status">New code ready</small>}
-              </div>
+              {e.private ? (
+                !spectator && (
+                  <a
+                    href={"#spectator/" + e.display}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Watch Live · {e.display}
+                  </a>
+                )
+              ) : (
+                <div>
+                  <small>{spectator ? "Display" : "Event"} code</small>
+                  <strong>{code}</strong>
+                  <CopyCode code={code!} />
+                  {!spectator && !e.demo && <Share code={code!} />}
+                  {!spectator && (
+                    <Regenerate
+                      event={e}
+                      onChange={(data) => update(data, performance.now())}
+                    />
+                  )}
+                  {updated && <small role="status">New code ready</small>}
+                </div>
+              )}
             </div>
             {e.host && !e.admin && !spectator && (
               <form
@@ -1155,7 +1373,7 @@ function OnlineCup({ route }: { route: string }) {
                 {!spectator && !e.demo && <QR code={e.code} />}
               </div>
             )}
-            {e.phase === "break" && (
+            {e.phase === "break" && !e.format && (
               <div className="feature9">
                 <div>
                   <small>
@@ -1204,7 +1422,7 @@ function OnlineCup({ route }: { route: string }) {
               </div>
             )}
             {winner && (
-              <div className="podium9">
+              <div className={e.format ? "podium9 room-podium" : "podium9"}>
                 <div className="sparks" aria-hidden>
                   {Array.from({ length: 30 }, (_, i) => (
                     <i
@@ -1218,20 +1436,82 @@ function OnlineCup({ route }: { route: string }) {
                 </div>
                 <Trophy size={78} />
                 <Face p={winner} />
-                <small>
-                  {e.demo
-                    ? "Exhibition winner"
-                    : "Cloud9 • Fan Gauntlet champion"}
-                </small>
-                <p>
-                  Runner-up　
-                  {
-                    e.players.find(
-                      (p) =>
-                        p.id === e.rounds[4].ids.find((x) => x !== winner.id),
-                    )?.name
-                  }
-                </p>
+                {e.format ? (
+                  <>
+                    <small>
+                      {e.name} · Winner
+                      {e.format === "flexible" &&
+                        " · " + e.standing[0].total + " pts"}
+                    </small>
+                    {e.format === "flexible" ? (
+                      e.standing.slice(1, 3).map((row, i) => (
+                        <p key={row.id}>
+                          {i + 2}.{" "}
+                          {e.players.find((p) => p.id === row.id)?.name} ·{" "}
+                          {row.total} pts
+                        </p>
+                      ))
+                    ) : (
+                      <p>
+                        Runner-up ·{" "}
+                        {
+                          e.players.find(
+                            (p) =>
+                              e.rounds.at(-1)!.ids.includes(p.id) &&
+                              p.id !== winner.id,
+                          )?.name
+                        }
+                      </p>
+                    )}
+                    {e.format === "rival" && (
+                      <>
+                        <p>
+                          Best of three ·{" "}
+                          {e.players
+                            .map(
+                              (p) =>
+                                p.name +
+                                " " +
+                                e.series?.winners.filter((w) => w === p.id)
+                                  .length,
+                            )
+                            .join(" – ")}
+                        </p>
+                        {e.seriesChampion && (
+                          <p>
+                            Series winner ·{" "}
+                            {
+                              e.players.find((p) => p.id === e.seriesChampion)
+                                ?.name
+                            }
+                          </p>
+                        )}
+                        {e.admin &&
+                          e.phase === "podium" &&
+                          button("rematch", "Rematch")}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {" "}
+                    <small>
+                      {e.demo
+                        ? "Exhibition winner"
+                        : "Cloud9 • Fan Gauntlet champion"}
+                    </small>
+                    <p>
+                      Runner-up　
+                      {
+                        e.players.find(
+                          (p) =>
+                            p.id ===
+                            e.rounds.at(-1)!.ids.find((x) => x !== winner.id),
+                        )?.name
+                      }
+                    </p>
+                  </>
+                )}
               </div>
             )}
             {r && game && e.phase !== "ended" && (
@@ -1333,29 +1613,31 @@ function OnlineCup({ route }: { route: string }) {
                               : "● Online"
                             : "○ Offline"}
                         </span>
-                        {e.admin && !e.demo && (
-                          <button
-                            className="remove9"
-                            aria-label={"Remove " + e.players[i].name}
-                            onClick={() => {
-                              if (
-                                confirm(
-                                  "Remove " +
-                                    e.players[i].name +
-                                    " from the lobby?",
+                        {e.admin &&
+                          !e.demo &&
+                          (!e.private || e.players[i].id !== id) && (
+                            <button
+                              className="remove9"
+                              aria-label={"Remove " + e.players[i].name}
+                              onClick={() => {
+                                if (
+                                  confirm(
+                                    "Remove " +
+                                      e.players[i].name +
+                                      " from the lobby?",
+                                  )
                                 )
-                              )
-                                handle(
-                                  act("remove", {
-                                    player: e.players[i].id,
-                                    rev: e.rev,
-                                  }),
-                                );
-                            }}
-                          >
-                            ×
-                          </button>
-                        )}
+                                  handle(
+                                    act("remove", {
+                                      player: e.players[i].id,
+                                      rev: e.rev,
+                                    }),
+                                  );
+                              }}
+                            >
+                              ×
+                            </button>
+                          )}
                       </>
                     ) : (
                       "Open seat"
@@ -1363,6 +1645,8 @@ function OnlineCup({ route }: { route: string }) {
                   </div>
                 ))}
               </div>
+            ) : e.format ? (
+              <Standings e={e} />
             ) : (
               <div className="panels9">
                 <Board e={e} />
@@ -1370,25 +1654,40 @@ function OnlineCup({ route }: { route: string }) {
             )}
             <details>
               <summary>How to play</summary>
-              <p>
-                Three different games. Each verified score earns up to 1,000
-                points. Ties compare game scores and game tiebreaks from Q1
-                through Q3, then the seed drawn at registration close. Rank 1
-                plays 4 and 2 plays 3. In knockout games the higher game score
-                wins, then the game tiebreak, then the better qualifying rank.
-                An interrupted round requires review and a full replay or event
-                cancellation.
-              </p>
+              {e.format ? (
+                <p>
+                  {e.format === "flexible"
+                    ? "Three rounds worth up to 1,000 points each. Highest total wins. Ties compare round performances in order, then the initial draw."
+                    : "Highest score in each pair advances. Ties use the game tiebreak, then the initial draw."}
+                </p>
+              ) : e.size === 2 ? (
+                <p>
+                  One wheel draw. Highest score wins, then the game tiebreak,
+                  then the randomly drawn seed.
+                </p>
+              ) : (
+                <p>
+                  Three different games. Each verified score earns up to 1,000
+                  points. Ties compare game scores and game tiebreaks from Q1
+                  through Q3, then the seed drawn at registration close. Rank 1
+                  plays 4 and 2 plays 3. In knockout games the higher game score
+                  wins, then the game tiebreak, then the better qualifying rank.
+                  An interrupted round requires review and a full replay or
+                  event cancellation.
+                </p>
+              )}
             </details>
             {e.admin && (
               <div className="control9">
-                <a
-                  href={"#spectator/" + e.display}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Spectator display • {e.display}
-                </a>
+                {!e.format && (
+                  <a
+                    href={"#spectator/" + e.display}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Spectator display • {e.display}
+                  </a>
+                )}
                 {e.phase === "podium"
                   ? button("end", "End tournament")
                   : e.phase !== "ended" && (
@@ -1419,6 +1718,71 @@ function OnlineCup({ route }: { route: string }) {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function liveRows(e: EventState) {
+  const current = e.current;
+  const rows = e.standing.map((row) => {
+    const result = current?.results[row.id];
+    const score = result?.score ?? current?.live[row.id];
+    const total = row.total + (e.livePoints?.[row.id] ?? 0);
+    return { ...row, score, total };
+  });
+  return rows.sort((a, b) => b.total - a.total);
+}
+function Standings({ e }: { e: EventState }) {
+  const last = e.rounds.at(-1),
+    current = e.current;
+  const name = (id: string) => e.players.find((p) => p.id === id)?.name;
+  const flexible = e.format === "flexible";
+  const rows = liveRows(e);
+  return (
+    <div className="board">
+      {last && (
+        <div className="caption">
+          {titles[last.game]} · Round {e.rounds.length}{" "}
+          {last.winners?.length === 1 ? "winner" : "winners"} ·{" "}
+          {last.winners?.map(name).join(", ")}
+        </div>
+      )}
+      {flexible && current && <small>Provisional standings</small>}
+      {flexible
+        ? rows.map(({ id, total, score }, i) => (
+            <div className="rank-line" key={id}>
+              {i + 1}
+              <Face p={e.players.find((p) => p.id === id)} />
+              <span>
+                {score != null
+                  ? "Live " + score + " · "
+                  : last
+                    ? "Score " + last.results[id].score + " · "
+                    : ""}
+                {total} pts
+              </span>
+            </div>
+          ))
+        : (current ? [current] : [])
+            .concat([...e.rounds].reverse())
+            .map((round) => (
+              <div key={round.id}>
+                <small>{titles[round.game ?? round.config.game]}</small>
+                {round.ids.map((id, i) =>
+                  i % 2 ? null : (
+                    <div key={id} className="rank-line">
+                      {round.ids.slice(i, i + 2).map((pid) => (
+                        <span key={pid}>
+                          {round.winners?.includes(pid) ? "★ " : ""}
+                          {name(pid)} ·{" "}
+                          {round.results[pid]?.score ?? round.live[pid] ?? "—"}
+                        </span>
+                      ))}
+                    </div>
+                  ),
+                )}
+              </div>
+            ))}
     </div>
   );
 }

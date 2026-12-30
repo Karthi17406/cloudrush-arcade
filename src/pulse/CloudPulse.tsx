@@ -1,3 +1,4 @@
+import { apiFetch } from "../backend";
 import { useContext } from "react";
 import { FromSolo } from "../SoloReturn";
 import { WireField } from "../WireField";
@@ -83,7 +84,7 @@ function Board() {
     [message, setMessage] = useState("Loading…");
   useEffect(() => {
     const a = new AbortController();
-    fetch("/pulse/board", { signal: a.signal })
+    apiFetch("/pulse/board", { signal: a.signal })
       .then((r) => r.json())
       .then((data) => {
         show(data);

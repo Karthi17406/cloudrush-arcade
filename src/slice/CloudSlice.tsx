@@ -1,3 +1,4 @@
+import { apiFetch } from "../backend";
 import {useContext} from "react";
 import {FromSolo} from "../SoloReturn";
 import { set } from "../client";
@@ -116,7 +117,7 @@ export default function CloudSlice({ quick }: { quick?: boolean }) {
     g.board = [];
     g.message = "Loading…";
     mode("board");
-    fetch("/cloudslice/board")
+    apiFetch("/cloudslice/board")
       .then((r) => r.json())
       .then((rows) => {
         g.board = rows;

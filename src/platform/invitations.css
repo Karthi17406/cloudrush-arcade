@@ -1,0 +1,156 @@
+.cup.invitations button.format-card {
+  --mode: #78deff;
+  background: #071c3299;
+  backdrop-filter: blur(14px);
+  border-color: #65cfff55;
+}
+.invitations button.format-card:hover {
+  border-color: #80deff;
+}
+.invitations .format-card strong {
+  font-size: clamp(30px, 3vw, 44px);
+}
+.room-form,
+.private-room {
+  margin: 4vh auto;
+  padding: clamp(18px, 4vw, 44px);
+  border-radius: 22px;
+  border: 1px solid #64b4ff55;
+  background: #051629cc;
+  backdrop-filter: blur(14px);
+}
+.cup .room-form {
+  display: grid;
+  gap: 22px;
+  max-width: 500px;
+  text-align: left;
+}
+.cup .room-form input,
+.cup .link-actions input {
+  width: 100%;
+  min-width: 0;
+  user-select: all;
+  text-transform: none;
+  font: 600 16px Nunito;
+  letter-spacing: normal;
+}
+.room-form fieldset {
+  border: none;
+  padding: 0;
+}
+.room-form button[aria-pressed="false"] {
+  background: #19304a;
+  color: white;
+}
+.room-form button[aria-pressed] {
+  min-width: 64px;
+}
+.private-room {
+  max-width: 880px;
+}
+.link-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.link-actions span {
+  color: #8af2ce;
+}
+.private-room .roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 12px;
+  margin: 18px auto;
+}
+.private-room .roster > div,
+.rank-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #489ed044;
+  background: #071b32bb;
+  border-radius: 12px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.private-room .roster span,
+.rank-line span {
+  margin-left: auto;
+  color: #8fe6ff;
+}
+.rank-line {
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.private-room .face,
+.rank-line .face {
+  min-width: 0;
+}
+.private-room .roster span {
+  font-size: 13px;
+}
+.cup .private-room .headline {
+  font-size: clamp(34px, 5vw, 56px);
+}
+.private-room button:last-child {
+  margin-right: 0;
+}
+@media (max-width: 650px) {
+  .cup.invitations .format-intro {
+    padding-top: 0;
+  }
+  .invitations .format-grid {
+    gap: 14px;
+    margin-top: 22px;
+  }
+  .cup.invitations button.format-card {
+    min-height: 0;
+    padding: 20px;
+    gap: 8px;
+  }
+  .invitations .format-card svg:first-child {
+    width: 34px;
+    height: 34px;
+  }
+}
+.cup .room-podium {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.cup .room-podium p {
+  font-size: clamp(17px, 2vw, 23px);
+  margin: 0;
+}
+.private-room .roster small {
+  color: #80e7ff;
+  font-size: 12px;
+}
+.private-room .roster .face {
+  overflow-wrap: anywhere;
+}
+.cup .link-actions button {
+  gap: 8px;
+}
+.cup .link-actions button + button {
+  color: #b7e6ff;
+  background: #143658;
+}
+.cup.invitations .format-grid button.format-card:first-child {
+  --mode: #76deff;
+}
+.cup.invitations button:focus-visible,
+.cup .private-room button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cup.invitations .format-card {
+    transition: none;
+    transform: none;
+  }
+}

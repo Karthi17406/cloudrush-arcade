@@ -35,15 +35,24 @@ try {
     await click("More navigation");
     await click("Cloud9 Championship");
     await click("Online Mode");
+    await p.getByText("Create Invitation Link").waitFor();
+    await shot("home");
+    await click("Create Invitation Link");
+    await shot("formats");
+    await click("Fixed Tournament");
+    await click("4");
+    await shot("setup");
+    await p.goto(server.url + "/#organizer");
     await p.getByLabel("Nickname").fill("Sky");
     await p.getByLabel("Avatar").selectOption("2");
     await p.getByLabel("Colour").selectOption("1");
     await shot("entry");
     await click("Create player");
-    await p.locator("code").waitFor();
     await click("Continue");
+
+    await p.getByLabel("Nickname").waitFor({ state: "hidden" });
     await p.getByText("Judge demo", { exact: false }).waitFor();
-    await shot("home");
+    await shot("organizer");
     await click("Judge demo • Play with 7 bots");
     await p.locator('.cup[data-phase="lobby"]').waitFor();
     await click("Enable sound");

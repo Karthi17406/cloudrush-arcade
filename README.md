@@ -68,7 +68,7 @@ The last script uses two isolated Playwright browser contexts, writes a screensh
 
 ## Deployment
 
-Run npm ci and npm run build in the build environment. Ship dist, package files, server.mjs, rooms.mjs, board.mjs and src/game.ts together. Install runtime dependencies with npm ci --omit=dev and launch npm start. Supply PORT and DB_PATH via the environment (see .env.example). Mount writable persistent storage for SQLite. Use one Node process behind HTTPS with WebSocket upgrades and Socket.IO polling forwarded. Keep the Vite development server private. Static hosting alone cannot serve rooms or rankings. Verify the /board endpoint, invitation origin and a full race before opening the booth. Back up the database before switching volumes.
+See [Online Championship deployment and verification](DEPLOYMENT.md) for the complete setup. Run the full repository in one Node web service behind HTTPS with WebSocket upgrades, a persistent SQLite disk and the required environment variables. The server imports several modules under `src/`.
 
 Before public internet use add abuse protection, room and submission rate limits, moderation and stronger solo result validation. No accounts are required. Display names and results are persisted. Set a retention policy for the event.
 

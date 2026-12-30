@@ -107,6 +107,8 @@ try {
   assert(await page.locator("video").evaluate((v) => v.paused));
   await page.getByText("Rival Arena").focus();
   await page.keyboard.press("Enter");
+  await page.getByText("Create Invitation Link").waitFor();
+  await page.goto(server.url + "/#arena/legacy");
   await page.getByLabel("Nickname").fill("Zephyr");
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();

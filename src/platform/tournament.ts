@@ -10,6 +10,14 @@ export const v1: Record<GameId, [number, number, string]> = {
   skybound: [2000, 60, "direction-actions-v1"],
   "signal-rush": [30, 1000, "slot-ms-v1"],
 };
+export function normalizedPoints(
+  score: number,
+  scoring = { maximum: 1000, benchmark: 1500 },
+) {
+  return Math.round(
+    scoring.maximum * Math.max(0, Math.min(1, score / scoring.benchmark)),
+  );
+}
 export function scored(
   config: {
     game: GameId;
@@ -28,11 +36,10 @@ export function scored(
         : game === "skybound" && reason === "summit"
           ? tick - config.durationTicks * 2 - 1
           : -tick;
-  const { maximum, benchmark } = scoring ?? { maximum: 1000, benchmark: 1500 };
   return {
     ...run,
     tie,
-    points: Math.round(maximum * Math.max(0, Math.min(1, score / benchmark))),
+    points: normalizedPoints(score, scoring),
   };
 }
 // Store both the seed and the exact sequence so historic heats remain replayable.

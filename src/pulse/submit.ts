@@ -1,3 +1,4 @@
+import { apiFetch } from "../backend";
 // Upload bounded input batches while playing. No replay grows with run length.
 export function submission(name: string, report: (text: string) => void) {
   const abort = new AbortController();
@@ -8,7 +9,7 @@ export function submission(name: string, report: (text: string) => void) {
     at = 0,
     offline = false;
   async function post(path: string, data: object) {
-    const response = await fetch("/pulse/" + path, {
+    const response = await apiFetch("/pulse/" + path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),

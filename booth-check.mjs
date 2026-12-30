@@ -38,7 +38,7 @@ try {
     };
     if (!realtime) await p.clock.install();
     if (size === 8) {
-      await p.goto(server.url + "/#arena");
+      await p.goto(server.url + "/#arena/legacy");
       await p.getByLabel("Nickname").fill("Host");
       await click("Manta");
       await click("Enter the Arena");

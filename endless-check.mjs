@@ -35,7 +35,7 @@ try {
       await p.goto(server.url + "/#games");
       await p.locator(".picker").waitFor();
     };
-    await p.goto(server.url + "/#arena");
+    await p.goto(server.url + "/#arena/legacy");
     await p.getByLabel("Nickname").fill("Comet");
     await click("Manta");
     await click("Enter the Arena");

@@ -23,6 +23,7 @@ import { request } from "./guest";
 import "./arena.css";
 
 type Props = {
+  rival?: boolean;
   origin: number;
   config: Config;
   rules: OfficialConfig;
@@ -50,6 +51,7 @@ export function HeatPlay({
   complete,
   channel = "heat",
   exhibition,
+  rival,
   local,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -71,7 +73,7 @@ export function HeatPlay({
           event,
           exhibition
             ? "exhibition"
-            : channel === "cup"
+            : channel === "cup" && !rival
               ? "championship"
               : "rival-arena",
         ),

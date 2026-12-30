@@ -1,3 +1,4 @@
+import { backend, apiFetch } from "./backend";
 import { endlessBest, beginCasual, type Casual } from "./platform/casual";
 import { adapters } from "./platform/adapters";
 import { stormLine } from "./platform/arcadeRules";
@@ -84,7 +85,11 @@ export function replay() {
 }
 const env = physics(),
   keys = new Set<string>();
-const sock = io({ autoConnect: false });
+const sock = io(backend("/"), {
+  withCredentials: true,
+  forceNew: true,
+  autoConnect: false,
+});
 let noticeTimer = 0,
   prev = 0,
   acc = 0,
@@ -406,7 +411,7 @@ export function frame() {
         return;
       }
       record();
-      fetch("/solo", {
+      apiFetch("/solo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(me),

@@ -255,7 +255,9 @@ export function Arcade({ launch }: { launch: (fromSolo?: boolean) => void }) {
   const direct = useRef(false);
   const quick = useRef<SoloGame | null>(null);
   const [cup, route] = useState(location.hash);
-  const inCup = /^#(championship|organizer|spectator)(\/|$)/.test(cup);
+  const inCup =
+    cup === "#arena" ||
+    /^#(join|championship|organizer|spectator)(\/|$)/.test(cup);
   const [arena, openArena] = useState(location.hash.startsWith("#arena"));
   const [slice, openSlice] = useState(location.hash === "#cloudslice");
   const [pulse, openPulse] = useState(location.hash === "#cloudpulse");

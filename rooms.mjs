@@ -10,8 +10,8 @@ import {
   clamp,
 } from "./src/game.ts";
 import { randomUUID, randomInt } from "node:crypto";
-export function rooms(http, save) {
-  const io = new Server(http, { maxHttpBufferSize: 4096 }),
+export function rooms(http, save, options = {}) {
+  const io = new Server(http, { ...options, maxHttpBufferSize: 4096 }),
     all = new Map(),
     env = physics();
   const snapshot = (r) => ({

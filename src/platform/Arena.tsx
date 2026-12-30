@@ -1,3 +1,4 @@
+import { backend } from "../backend";
 import { publish } from "./gameEvents";
 import { WireField } from "../WireField";
 import { useState, useEffect, useRef } from "react";
@@ -81,7 +82,7 @@ export default function Arena() {
     update(null);
     report("");
     setCode("");
-    location.hash = "arena";
+    location.hash = "arena/legacy";
   }
   async function act(id: string, action: string, body: object = {}) {
     const before = performance.now(),
@@ -117,7 +118,7 @@ export default function Arena() {
     const id = heat.code;
     location.replace("#arena/" + id);
     if (heat.done) return;
-    const socket = io("/arena");
+    const socket = io(backend("/arena"), { withCredentials: true });
     socket.on("connect", () => socket.emit("watch", id));
     const refresh = () => {
       if (location.hash === "#arena/" + id)
@@ -160,7 +161,7 @@ export default function Arena() {
     await request("logout", {});
     generation.current++;
     switchProfile(null);
-    location.replace(end ? "#games" : "#arena");
+    location.replace(end ? "#games" : "#arena/legacy");
     location.reload();
   }
   const mine = heat?.entries.find((e) => e.player === person?.id);
@@ -540,6 +541,16 @@ export default function Arena() {
                 </form>
               </details>
               <ProfileStats />
+              {sessionStorage.getItem("arena:backup") && (
+                <details>
+                  <summary>Private recovery code</summary>
+                  <p>
+                    Save this privately to recover your player on another
+                    device.
+                  </p>
+                  <code>{sessionStorage.getItem("arena:backup")}</code>
+                </details>
+              )}
               {history.length > 0 && (
                 <details>
                   <summary>Recent heats</summary>

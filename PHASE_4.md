@@ -19,7 +19,7 @@ Championship opens a [format selector](http://localhost:5175/#championship). The
 
 ### Scoring and isolation
 
-Matches use raw scores. Normalized points use the same capped 1,000-point benchmark as Online. A score tie goes to the existing game-specific comparison. When all metrics tie, the earlier randomly drawn bracket seed wins in Booth. Online playoff priority remains qualification rank. The local result view explains the deciding rule.
+Matches use raw scores. Normalized points use the same capped 1,000-point benchmark as Online. A score tie goes to the existing game-specific comparison. When all metrics tie, the earlier randomly drawn bracket seed wins in Booth. Organizer playoff priority remains qualification rank. New private knockouts use the initial server draw as the last tiebreak. The local result view explains the deciding rule.
 
 | Game | Maximum play time | Equal-score comparison |
 | --- | --- | --- |
@@ -39,35 +39,72 @@ A refresh after bracket creation restores the saved round, next player, or compl
 
 ## Online Mode
 
-[Online Mode](http://localhost:5175/#championship/online) retains the existing player, Organize and Watch tabs. The host creates a four- or eight-player event with the configured organizer key and shares the generated join code or QR link. Watch Live uses a separate spectator display. The online server still owns room membership, draws, synchronized countdowns, deadlines, replay verification, qualification standings, semifinal pairings and the champion. Three qualifiers determine the top four. Semifinals and the final follow. Exhibition bots retain their existing separate status.
+**Local engineering assessment.** The invitation flow is ready for staging on a single server. Keep the 16-player maximum provisional until it has been measured with real browsers on different networks. No application changes were pushed or deployed.
 
-The code field accepts pasted whitespace and normalizes case. Returning online requests a fresh state snapshot alongside the existing socket subscription and polling. A participant can reconnect to the event. A disconnected live attempt remains subject to server replay and deadline rules. No client may replace missing verified inputs with a local score.
+### What changed
 
-![Watch Live after an eight-player online tournament](shots/phase4/online-podium.png)
+The audit found an existing session cookie, guest profiles, SQLite event snapshots, replay verifier, shared competition scoring, Mystery Wheel, spectator feed, timed challenges for all five engines and verified Fan Passport queries. The old private flow automatically created a room and mixed player, event management and code controls. The keyed Organizer Hub also supported configurable qualifiers, an exhibition against bots and saved event recovery. Those tools remain available at `#organizer`. Watch Live remains at `#spectator`.
 
-## Shared implementation
+[Online Mode](http://localhost:5175/#championship/online) and [Rival Arena](http://localhost:5175/#arena) open with just **Create Invitation Link** and **Join via Invitation Link**. Opening either screen or inspecting the formats creates no room. The host explicitly confirms creation. The only profile field requested from a new player is a nickname. The server retains their profile and assigned avatar. Appearance can be edited in Fan Passport. Save the private recovery code there before switching devices.
 
-- `src/platform/Cup.tsx` routes Championship entry and passes the existing wheel to `Booth.tsx`. `booth.css` styles the selector, handoff, bracket and podium. The homepage design is unchanged.
-- `src/platform/tournament.ts` contains shared game configurations, target generation, scoring, comparison, knockout advancement and series helpers. `competition.mjs`, `championship.mjs` and the compatibility export `championship-scoring.mjs` use the same rules. Server randomness, replay validation, persistence and authorization stay server-side.
-- `src/platform/boothState.ts` manages the local bracket and storage. `HeatPlay.tsx` supports either online input delivery or a local completion callback. Cloudfall uses the existing challenge adapter and local replay. All five engines remain shared.
-- Phase 5 preparation includes two-player single-game and best-of-three series, winner validation and rematches with reversed order. Booth supplies sequential turns. Rival Arena retains simultaneous online heats. The Phase 5 selector, rematch UI and network series persistence remain future work.
+![Create or join](shots/phase4/invitations.png)
+
+[Phone view](shots/phase4/phone.png) · [Format cards](shots/phase4/online-formats.png) · [Fixed size selection](shots/phase4/fixed-size.png) · [Phone lobby](shots/phase4/private-mobile.png)
+
+![Host lobby and readiness](shots/phase4/private-lobby.png)
+
+Only the host can start. All entrants including the host must be online and ready. Leaving before play transfers the host role to the next participant or closes a solitary room. An offline seat can be removed before the first start. The Mystery Wheel appears after locking the roster. The host spins, participants review controls and confirm readiness, and the host launches the shared five-second countdown. The host manages subsequent spins even after elimination. This keeps the existing manual event pacing and incident review.
+
+### Formats and results
+
+| Format | Roster | Advancement |
+| --- | --- | --- |
+| Flexible Room | 2–16, including odd sizes | Everyone plays three distinct draws. The highest sum of normalized points wins. The top three available players appear on the podium. |
+| Fixed Tournament | 2, 4 or 8 | A server draw seeds pairs. Every active pair plays the same challenge simultaneously. Match winners advance automatically. Eight players play quarterfinals, semifinals and a final. Four start in semifinals. Two start in the final. Eliminated players see the live results and Watch Live link. |
+| Rival Arena | 2 | Both players share one draw per match. Rematch uses the same link and resets readiness. First to two wins takes the series. Rematching after the series starts a fresh series in the same room. Previous matches remain in history. |
+| Organizer Hub | 4 or 8 | Existing keyed events keep their three qualifiers, semifinals and final. Judge Demo remains a separate seven-bot exhibition. Existing ten-character links and eight-character legacy heat routes still work. |
+
+![Seven-player flexible lobby](shots/phase4/flexible.png)
+
+[Flexible podium and scores](shots/phase4/flexible-results.png) · [Knockout progression](shots/phase4/knockout.png) · [Rival Arena series](shots/phase4/rival-series.png) · [Fan Passport verified matches](shots/phase4/verified.png)
+
+The server orders each fixed or rival match by raw score, the game comparison above, then the initial randomized seat priority. Flexible totals use the existing versioned formula `round(1000 × clamp(score / benchmark, 0, 1))` per game. Benchmarks are 2,000 for Skybound, 30 for Signal Rush, 1,500 for Cloudfall, 1,800 for CloudPulse and 2,500 for CloudSlice. Tied totals compare raw score and the game tiebreak in round order, then seat priority. Live totals and rank include provisional scores. Cloudfall progress can be client-reported until replay. Only verified results from completed rounds contribute to Fan Passport. The existing query keeps casual records, Booth results, demos and verified competition scores separate.
+
+### Invitations, recovery and fixes
+
+- The server checks a random 128-bit token for collisions. Copy and Share use the same `#join/<token>` URL. Native sharing sends only the URL, avoiding the earlier caption concatenation bug. Clipboard fallback confirms success. Paste validates the website, path and token before contacting the server.
+- The server checks registration state before asking for a nickname, then rechecks membership, capacity and status inside the join transaction. An empty prior private lobby is released only after validation. A conflicting active room can be resumed. Room creation checks membership synchronously on the single server. An invite alone cannot grant host or player session credentials.
+- Socket.IO announces changes. Authenticated snapshots recover state on refresh or reconnection. A polling fallback remains. A separate connection manager prevents Skybound’s manual connection settings from disabling live tournament updates. Results strip other players’ attempt credentials. Late, duplicate and wrong-player submissions are rejected.
+- Waiting private rooms expire after 30 minutes without host or lobby activity. Inactive unfinished competitions close after 24 hours. The sweep interval is 30 seconds. Completed history survives. A browser refresh during an active run cannot reconstruct missing inputs. Incomplete runs enter review at the deadline. A server restart during play also requires host review and replay.
+- Browser tests found and fixed a global layout rule that made the standings intercept wheel clicks. The homepage animation and game engines were left intact.
+
+### Files
+
+| Area | Files added or modified |
+| --- | --- |
+| Room routing and views | `src/arcade.tsx`, `src/platform/Invitations.tsx`, `invitations.css`, `Cup.tsx`, `cup.css`, `Arena.tsx`, `HeatPlay.tsx` |
+| State, scoring and records | `championship.mjs`, `arena.mjs`, `arcade-stats.mjs`, `src/platform/tournament.ts`, `guest.ts` |
+| Transport and configuration | `server.mjs`, `rooms.mjs`, `.env.example`, `src/backend.ts`, `src/client.ts`, `src/main.tsx`, `src/cloudfall/Cloudfall.tsx`, `src/pulse/CloudPulse.tsx`, `src/pulse/submit.ts`, `src/slice/CloudSlice.tsx`, `src/slice/submit.ts` |
+| Tests | `arena.test.mjs`, `invitation-check.mjs`, `deployment-check.mjs`, `tls-check.mjs`, `championship-check.mjs`, `championship-entry-check.mjs`, `championship-recovery-check.mjs`, `arena-check.mjs`, `arcade-check.mjs`, `booth-check.mjs`, `competition-check.mjs`, `endless-check.mjs`, `foundation-check.mjs`, `launcher-check.mjs` |
+| Documentation | `README.md`, `DEPLOYMENT.md`, `PHASE_4.md`, `shots/phase4/` |
 
 ## Verification
 
-| Check | Result |
+Run `npm run build` before the browser checks. The test harness starts isolated local servers and Chrome contexts. Screenshots use disposable test identities and links.
+
+| Check | Observed result |
 | --- | --- |
-| Production build and Vitest | Passed. 127 tests across 14 files. Vite reports large chunks and dependency directive warnings. |
-| Booth browser tournaments | Passed 2, 4 and 8 players, covering 22 completed turns across all five games. Browser checks controlled the draw and accelerated time. They checked game configuration equality, each player’s turn, recorded scores, elimination counts, refresh and history. |
-| Real-time Booth | A separate two-player Signal Rush final passed with normal countdowns, one scored hit, an interrupted turn, a recovered podium and a history check. Run with `BOOTH_REALTIME=1 node booth-check.mjs`. |
-| Offline and identity isolation | Passed 4- and 8-player brackets after loading, with networking disabled. No competition POSTs or casual device runs. The signed-in host’s server stats were identical before and after the eight-player tournament. |
-| Rules and storage | Passed deterministic engine resets, score normalization, duplicate names, wrong-player results, duplicate turns, stale saves, invalid storage, perfect ties, secondary tie rules, rankings, history limit, series and rematches. |
-| Online browser tournaments | Four and eight player events completed all five stages in isolated local Chrome contexts. The eight-player run included offline and reconnect, Watch Live, synchronized results, champion agreement and podium recovery. |
-| Additional browser checks | Championship entry at 390 and 1440 pixels, spectator and code recovery, canvas sizing, foundation checks and Rival Arena handoff and server restart passed. The Rival test initially targeted a hidden action, then passed after opening the existing navigation menu. |
+| `npm test`, `npm run build` | 141 tests across 14 files passed. TypeScript and Vite passed with existing large chunk and module directive warnings. |
+| Server simulations | Flexible sizes 2, 3, 4, 5, 7, 8 and 16, all fixed sizes and Rival Arena passed. Independent cookie jars submitted replay batches against a controlled clock. Tests cover roster locks, distinct attempts, shared conditions, totals, ties, authorization, session recovery, transfer, expiry, capacity, duplicate creation and verified history. |
+| `node invitation-check.mjs` | Passed with fresh profiles, nickname collisions, malformed and expired invitations, direct and pasted links, full and started rooms, host transfer, reconnect and desktop and phone viewports. |
+| `node championship-check.mjs <format>` | Fixed arguments `2`, `private4`, `private8` and `rival` passed. Independent Chrome contexts checked winners against a separate spectator, refresh and replay. Rival completed a same-room rematch and a two-win series. |
+| Flexible browser tournaments | `node championship-check.mjs` with `flex2`, `flex3`, `flex4`, `flex5`, `flex7` and `flex8` passed. Each used independent player contexts and a spectator for three rounds. The eight-player run tested offline and reconnect. Passport assertions ran on the four-, seven- and eight-player runs and the repeated Rival Arena series. |
+| `node regression.mjs` | Passed, including multiplayer room checks, controls, challenge simulation, leaderboard, performance checks and the five game flows. |
+| Other local browser checks | Championship entry and recovery, foundation, Booth 2/4/8, legacy Arena, arcade, endless progression, competition, homepage navigation, Signal Rush endless and Championship canvas sizing at 390 and 1470 pixels passed. Booth checks use accelerated turns and controlled draws. |
+| `node deployment-check.mjs`, `node tls-check.mjs` | Separate local frontend and backend, CORS, socket frames, secure cookie, HTTPS and WSS passed. One proxy teardown logged a socket reset after its assertions passed. The repeat passed cleanly. |
 
-Reproduce with `npm run build`, `npm test`, `node booth-check.mjs`, `node championship-check.mjs 4` and `node championship-check.mjs 8`. Additional checks are `championship-entry-check.mjs`, `championship-recovery-check.mjs`, `championship-canvas-check.mjs`, `arena-check.mjs` and `foundation-check.mjs`. Run each with Node. Browser scripts use local test servers and Chrome. The screenshots use test players and temporary event codes.
+## Deployment and limits
 
-## Limits before a live event
+Use [the Render deployment instructions](DEPLOYMENT.md) for a single Node service serving the site, API and sockets with a persistent SQLite disk. Set the organizer secret, production mode and persistent database path. The default website and API use the current origin. Optional HTTPS origins are configured with `VITE_FRONTEND_URL`, `VITE_BACKEND_URL` and server-side `PUBLIC_ORIGIN`. Use same-site HTTPS hosts for strict cookies. A localhost invitation works only on the host computer.
 
-- Booth can continue offline in a loaded tab. Offline cold launch and hard refresh require an available app shell and assets. No service worker was added.
-- Booth results are editable local browser data. Device loss, storage removal and unsupervised refreshes are risks. There is no cross-device backup or server verification of Booth results.
-- Online tests used separate browser contexts on one machine. No physical tablet, independent hardware, venue network or large audience testing was performed.
+Before public launch, test real public certificates and routing, invitations from actual messaging apps on separate networks, device sleep, regional latency, peak traffic, rate limits and backup recovery. Browser sessions ran on one machine. No physical device, public infrastructure, worldwide multiplayer or audience-scale test was performed. Native sharing used a simulated browser handler. The 16-player simulation checks correctness with concurrent requests and a controlled clock. Sustained real-time throughput remains unmeasured. Booth retains its loaded-tab offline capability and local storage limitations.

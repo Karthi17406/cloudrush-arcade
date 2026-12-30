@@ -100,31 +100,37 @@ export function arena(
     if (!g) return fail(res, "Invalid recovery code", 401);
     issue(req, res, g.id);
   });
+  function validProfile({ name, avatar, color }) {
+    return (
+      typeof name === "string" &&
+      !!name.trim() &&
+      name.length <= 14 &&
+      Number.isInteger(avatar) &&
+      avatar >= 0 &&
+      avatar <= 3 &&
+      Number.isInteger(color) &&
+      color >= 0 &&
+      color <= 5
+    );
+  }
+  function editProfile(id, { name, avatar, color }) {
+    run(
+      "UPDATE guests SET name=?,avatar=?,color=? WHERE id=?",
+      name.trim(),
+      avatar,
+      color,
+      id,
+    );
+    return { id, name: name.trim(), avatar, color };
+  }
   api.post("/profile", (req, res) => {
     const { name, avatar, color, id } = req.body;
-    if (
-      typeof name !== "string" ||
-      !name.trim() ||
-      name.length > 14 ||
-      !Number.isInteger(avatar) ||
-      avatar < 0 ||
-      avatar > 3 ||
-      !Number.isInteger(color) ||
-      color < 0 ||
-      color > 5
-    )
+    if (!validProfile(req.body))
       return fail(res, "Check nickname and appearance");
     if (id !== undefined || req.guest) {
       if (!req.guest || id !== req.guest.id)
         return fail(res, "Session mismatch", 403);
-      run(
-        "UPDATE guests SET name=?,avatar=?,color=? WHERE id=?",
-        name.trim(),
-        avatar,
-        color,
-        id,
-      );
-      return res.json({ player: { id, name: name.trim(), avatar, color } });
+      return res.json({ player: editProfile(id, req.body) });
     }
     const key = token(),
       player = randomUUID();
@@ -138,7 +144,10 @@ export function arena(
     );
     issue(req, res, player, key);
   });
-  championship(api, db, clock, organizer, notify);
+  championship(api, db, clock, organizer, notify, {
+    validProfile,
+    editProfile,
+  });
   api.use((req, res, next) =>
     req.guest ? next() : fail(res, "Sign in again", 401),
   );

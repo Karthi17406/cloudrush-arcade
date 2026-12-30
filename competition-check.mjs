@@ -37,7 +37,7 @@ try {
         data: { name, color: i, avatar: i },
       });
       assert.equal(r.status(), 200);
-      await p.goto(server.url + "/#arena");
+      await p.goto(server.url + "/#arena/legacy");
       return p;
     }),
   );
