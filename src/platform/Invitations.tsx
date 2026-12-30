@@ -1,3 +1,4 @@
+import { SoundButton } from "../SoundButton";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowRight,
@@ -108,7 +109,7 @@ export function Invitations({ route }: { route: string }) {
   const [format, select] = useState<Format>(rival ? "rival" : "flexible");
   const [size, capacity] = useState(2);
   const [issue, warn] = useState("");
-  const [active, recover] = useState("");
+  const creating = useRef(false);
   const [busy, wait] = useState(false);
   const [rename, edit] = useState(false);
   const token = useRef("");
@@ -117,9 +118,10 @@ export function Invitations({ route }: { route: string }) {
     if (location.hash === route) location.replace("#championship/" + code);
   }
   async function run(task: () => Promise<void>) {
+    if (creating.current) return;
+    creating.current = true;
     wait(true);
     warn("");
-    recover("");
     try {
       await task();
     } catch (err) {
@@ -130,9 +132,9 @@ export function Invitations({ route }: { route: string }) {
         return;
       }
       warn((err as Error).message);
-      recover((err as { active?: string }).active ?? "");
       go((s) => (s === "opening" ? "paste" : s));
     } finally {
+      creating.current = false;
       wait(false);
     }
   }
@@ -193,6 +195,7 @@ export function Invitations({ route }: { route: string }) {
     if (step === "name") return join();
     const room = await request<Room>("cup", {
       private: true,
+      creationId: crypto.randomUUID(),
       format,
       size: format === "fixed" ? size : undefined,
     });
@@ -253,13 +256,13 @@ export function Invitations({ route }: { route: string }) {
                 go(step === "create" && !rival ? "choose" : "home");
                 edit(false);
                 warn("");
-                recover("");
               }
             }}
           >
             ← Back
           </a>
           <b>CLOUD9 × JETBRAINS</b>
+          <SoundButton />
         </div>
         <div className="format-intro">
           <div className="booth-tag">CloudRush · Online</div>
@@ -343,9 +346,6 @@ export function Invitations({ route }: { route: string }) {
                   </>
                 )}
                 {issue && <p role="alert">{issue}</p>}
-                {active && (
-                  <a href={"#championship/" + active}>Return to active room</a>
-                )}
                 <button disabled={busy}>
                   {step === "create" ? "Create Room" : "Join Room"}
                 </button>

@@ -302,11 +302,29 @@ export function championship(
   const membership =
     db.prepare(`SELECT state FROM cups WHERE json_extract(state,'$.private')=1
     AND json_extract(state,'$.phase') NOT IN ('podium','ended')
-    AND EXISTS(SELECT 1 FROM json_each(state,'$.players') p WHERE json_extract(p.value,'$.id')=?) LIMIT 1`);
+    AND EXISTS(SELECT 1 FROM json_each(state,'$.players') p WHERE json_extract(p.value,'$.id')=?)
+    ORDER BY json_extract(state,'$.phase')='lobby' DESC,rowid DESC LIMIT 1`);
   function discard(e) {
     for (const table of ["cup_invites", "cup_log"])
       db.prepare("DELETE FROM " + table + " WHERE cup=?").run(e.code);
     db.prepare("DELETE FROM cups WHERE code=?").run(e.code);
+  }
+  function leaveLobby(e, id) {
+    if (e.players.length === 1 || (e.rounds.length && e.format === "rival")) {
+      stage(e, "ended");
+      audit(e, id, "close");
+    } else {
+      e.players = e.players.filter((p) => p.id !== id);
+      if (e.owner === id) e.owner = e.players[0].id;
+      e.rev++;
+    }
+    save(e);
+  }
+  function releaseWaitingSeat(previous, id) {
+    if (previous?.phase !== "lobby") return;
+    if (previous.players.length === 1 && !previous.rounds.length)
+      discard(previous);
+    else leaveLobby(previous, id);
   }
   let nextSweep = 0;
   function expire() {
@@ -363,7 +381,7 @@ export function championship(
   function snapshot(e, req, publicOnly = false) {
     const id = publicOnly ? null : req.guest?.id,
       now = clock();
-    const { owner, operator, draw, voids, invite, ...out } = e;
+    const { owner, operator, draw, voids, invite, creationId, ...out } = e;
     const admin = !publicOnly && canHost(e, req);
     out.name = eventName(e);
     out.host = owner === id;
@@ -488,22 +506,24 @@ export function championship(
         }
       : req.body;
     expire();
-    if (privateRoom) {
-      const prior = membership.get(req.guest.id);
-      if (prior) {
-        const current = JSON.parse(prior.state);
-        if (
-          format &&
-          (format !== current.format ||
-            (format === "fixed" && size !== current.size))
+    const creationId = format ? req.body.creationId : undefined;
+    if (creationId !== undefined) {
+      if (
+        typeof creationId !== "string" ||
+        !/^[a-f0-9-]{36}$/i.test(creationId)
+      )
+        return res.status(400).json({ error: "Invalid creation request" });
+      const retry = db
+        .prepare(
+          "SELECT state FROM cups WHERE json_extract(state,'$.owner')=? AND json_extract(state,'$.creationId')=?",
         )
-          return res.status(409).json({
-            error: "You already have an active room.",
-            active: current.code,
-          });
-        return res.json(snapshot(current, req));
-      }
+        .get(req.guest.id, creationId);
+      if (retry) return res.json(snapshot(JSON.parse(retry.state), req));
     }
+    const prior = privateRoom && membership.get(req.guest.id);
+    const previous = prior && JSON.parse(prior.state);
+    // Older clients also use this endpoint for implicit recovery.
+    if (previous && !format) return res.json(snapshot(previous, req));
     if (!demo && !privateRoom && (!organizer || key !== organizer))
       return res.status(403).json({ error: "Organizer key required" });
     if (
@@ -550,6 +570,7 @@ export function championship(
         : name,
       id: randomUUID(),
       code: initialCode,
+      creationId,
       display: fresh(initialCode),
       owner: req.guest.id,
       operator: req.digest,
@@ -578,6 +599,7 @@ export function championship(
         });
     }
     atomic(() => {
+      releaseWaitingSeat(previous, req.guest.id);
       db.prepare("INSERT INTO cups VALUES(?,?,?)").run(
         e.code,
         e.display,
@@ -586,6 +608,7 @@ export function championship(
       register.run(e.code, e.code);
       audit(e, e.owner, "create");
     });
+    if (previous?.phase === "lobby") changed(previous);
     res.json(snapshot(e, req));
   });
   api.post("/cup/:key/:action", (req, res) => {
@@ -615,6 +638,7 @@ export function championship(
       (!p || ["ended", "podium"].includes(e.phase) || now - p.seen < 600)
     )
       return res.json(snapshot(e, req));
+    let previous;
     try {
       atomic(() => {
         if (action === "watch") {
@@ -637,42 +661,16 @@ export function championship(
             ),
             "Nickname taken. Edit it in Arena.",
           );
-          const previous = membership.get(id);
-          if (previous) {
-            const old = JSON.parse(previous.state);
-            requireThat(
-              old.phase === "lobby" &&
-                old.owner === id &&
-                old.players.length === 1,
-              "Finish or leave your current championship first",
-            );
-            if (old.rounds.length) {
-              stage(old, "ended");
-              save(old);
-            } else discard(old);
-          }
+          const prior = membership.get(id);
+          previous = prior && JSON.parse(prior.state);
+          releaseWaitingSeat(previous, id);
           if (e.format === "rival") delete e.series;
           e.players.push({ ...req.guest, seen: now });
           if (e.private) e.rev++;
         } else if (action === "leave") {
           requireThat(e.private && p && e.phase === "lobby");
-          if (operator) {
-            if (e.players.length === 1) {
-              stage(e, "ended");
-              audit(e, id, "close");
-              save(e);
-              return;
-            }
-            e.owner = e.players.find((x) => x.id !== id).id;
-          }
-          e.players = e.players.filter((x) => x.id !== id);
-          if (e.rounds.length && e.format === "rival") {
-            stage(e, "ended");
-            audit(e, id, "close");
-            save(e);
-            return;
-          }
-          e.rev++;
+          leaveLobby(e, id);
+          return;
         } else if (action === "identity") {
           requireThat(e.private && p && e.phase === "lobby");
           requireThat(validProfile(b), "Check nickname and appearance", 400);
@@ -894,6 +892,7 @@ export function championship(
           e.touched = now;
         save(e);
       });
+      if (previous?.phase === "lobby") changed(previous);
       if (["live", "reveal"].includes(e.phase)) active.add(e.code);
       if (action === "regenerate") notify(key);
       if (action !== "watch") changed(e);

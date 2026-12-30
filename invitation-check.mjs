@@ -47,7 +47,8 @@ try {
   await friend.close();
   await host.goto(online);
   await host.getByText("Create Invitation Link").waitFor();
-  assert.equal(await host.getByRole("button").count(), 2);
+  await host.getByRole("button", { name: "Enable sound" }).waitFor();
+  assert.equal(await host.locator("button:not(.cup-bar button)").count(), 2);
   await shot(host, "landing");
   await click(host, "Create Invitation Link");
   await shot(host, "formats");
@@ -96,8 +97,40 @@ try {
   await host.goto(server.url + "/#arena");
   await click(host, "Create Invitation Link");
   await click(host, "Create Room");
+  const first = await host.getByLabel("Invitation link").inputValue();
+  await host.reload();
+  assert.equal(await host.getByLabel("Invitation link").inputValue(), first);
+  await host.goto(online);
+  await click(host, "Create Invitation Link");
+  await click(host, "Flexible Room");
+  await click(host, "Create Room");
+  const second = await host.getByLabel("Invitation link").inputValue();
+  assert.notEqual(first, second);
+  await host.goto(online);
+  await click(host, "Create Invitation Link");
+  await click(host, "Flexible Room");
+  await click(host, "Create Room");
+  assert.notEqual(
+    await host.getByLabel("Invitation link").inputValue(),
+    second,
+  );
+  await host.goto(server.url + "/#arena");
+  await click(host, "Create Invitation Link");
+  await click(host, "Create Room");
   const rival = await host.getByLabel("Invitation link").inputValue();
+  await guest.goto(online);
+  await click(guest, "Create Invitation Link");
+  await click(guest, "Flexible Room");
+  await click(guest, "Create Room");
+  const oldUrl = await guest.getByLabel("Invitation link").inputValue();
+  await third.goto(oldUrl);
+  await third.getByLabel("Nickname").fill("Sky");
+  await click(third, "Join Room");
+  await guest.getByText("Sky", { exact: true }).waitFor();
   await guest.goto(rival);
+  await third.getByText("Host", { exact: true }).waitFor();
+  await third.getByText("Sol", { exact: true }).waitFor({ state: "hidden" });
+  await host.getByText("Sol", { exact: true }).waitFor();
   await guest.getByText("Sol", { exact: true }).waitFor();
   await click(guest, "Ready");
   await click(host, "Ready");

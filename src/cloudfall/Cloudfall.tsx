@@ -1,3 +1,4 @@
+import { useMusic, musicVolume } from "../music";
 import { apiFetch } from "../backend";
 import { useContext } from "react";
 import { FromSolo } from "../SoloReturn";
@@ -158,8 +159,7 @@ export default function Cloudfall({
   competition,
 }: Props) {
   const [c] = useState(controller),
-    canvas = useRef<HTMLCanvasElement>(null),
-    audio = useRef<HTMLAudioElement>(null);
+    canvas = useRef<HTMLCanvasElement>(null);
   const [page, show] = useState<Page>("menu"),
     [, refresh] = useState(0);
   const [name, rename] = useState(
@@ -167,7 +167,7 @@ export default function Cloudfall({
   );
   const [muted, mute] = useState(localStorage.cfMute === "true"),
     [vol, volume] = useState(Number(localStorage.cfVolume ?? 0.54)),
-    [music, playMusic] = useState(false);
+    [music, playMusic] = useMusic();
   const [leaders, load] = useState<Row[]>([]);
   const [rank, place] = useState(""),
     [badges, unlock] = useState<string[]>([]);
@@ -277,15 +277,11 @@ export default function Cloudfall({
     c.volume = muted ? 0 : vol;
     localStorage.cfMute = String(muted);
     localStorage.cfVolume = String(vol);
-    const a = audio.current!;
-    a.volume = c.volume * 0.35;
-    if (music && !muted && page !== "paused")
-      a.play().catch(() => playMusic(false));
-    else a.pause();
-  }, [music, muted, vol, page, c]);
+    musicVolume(c.volume);
+    return () => musicVolume(1);
+  }, [muted, vol, c]);
   useEffect(() => {
     const surface = canvas.current!;
-    const soundtrack = audio.current!;
     let view: ReturnType<typeof makeScene>;
     try {
       view = makeScene(surface);
@@ -505,9 +501,6 @@ export default function Cloudfall({
       abort.abort();
       cancelAnimationFrame(frame);
       view.dispose();
-      soundtrack.pause();
-      soundtrack.removeAttribute("src");
-      soundtrack.load();
       c.sound.dispose();
     };
   }, [c]);
@@ -554,7 +547,6 @@ export default function Cloudfall({
         onLostPointerCapture={() => (pointer.current = null)}
       />
       {!active && <WireField />}
-      <audio ref={audio} src="/retro-game.mp3" preload="none" loop />
       <div className="cf-tools">
         <button
           aria-label={muted ? "Unmute" : "Mute"}
@@ -576,7 +568,10 @@ export default function Cloudfall({
             <button
               aria-pressed={music}
               aria-label="Music"
-              onClick={() => playMusic(!music)}
+              onClick={() => {
+                if (!music) mute(false);
+                playMusic(!music);
+              }}
             >
               <Music />
             </button>

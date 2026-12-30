@@ -1032,12 +1032,19 @@ test("private lobby recovery, atomic transfer, rotation, capacity and authority"
   expect((await b.send("me")).player.name).toBe("Raven");
   const third = await open(c);
   await c.send(route + "join", {}, 409);
-  await a.send(path(third) + "join", {}, 409);
+
   expect((await open(c)).code).toBe(third.code);
+  await b.send(route + "checkin", {});
+  const switched = await b.send(path(third) + "join", {});
+  expect(switched.players[1]).toMatchObject({ name: "Raven", ready: false });
+  expect((await open(a)).players).toHaveLength(1);
+  await b.send(route + "join", {});
+  await a.send(path(third) + "join", {});
+  expect((await open(b)).admin).toBe(true);
   await stop();
   await start();
   expect((await open(b)).code).toBe(next.code);
-  expect((await open(a)).admin).toBe(true);
+  expect((await open(a)).code).toBe(third.code);
   await b.send(route + "leave", {});
   expect((await open(b)).code).not.toBe(next.code);
 });
@@ -1088,7 +1095,12 @@ for (const [format, sizes] of Object.entries({
         }
         const [host, other, ...rest] = users.values(),
           outsider = rest.at(-1) ?? [...users.values()].at(-1);
-        const options = { private: true, format, size };
+        const options = {
+          private: true,
+          format,
+          size,
+          creationId: crypto.randomUUID(),
+        };
         const room = await host.send("cup", options);
         expect(room.code).toMatch(/^[A-F0-9]{32}$/);
         expect((await host.send("cup", options)).id).toBe(room.id);
@@ -1193,7 +1205,11 @@ test("invitation seating, host transfer, expiry and active lobby conflicts", asy
   for (const size of [0, 1, 3, 6, 16, "2"])
     await first.send("cup", { private: true, format: "fixed", size }, 400);
   await first.send("cup", { private: true, format: "unknown" }, 400);
-  const settings = { private: true, format: "flexible" };
+  const settings = {
+    private: true,
+    format: "flexible",
+    creationId: crypto.randomUUID(),
+  };
   const [room, repeated] = await Promise.all([
     first.send("cup", settings),
     first.send("cup", settings),

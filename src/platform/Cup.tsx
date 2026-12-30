@@ -1,3 +1,5 @@
+import { SoundButton } from "../SoundButton";
+import { useMusic } from "../music";
 import {
   shareLink,
   Invitations,
@@ -12,7 +14,7 @@ import { WireField } from "../WireField";
 import { useState, useRef, useEffect } from "react";
 import { io } from "socket.io-client";
 import { QRCodeSVG } from "qrcode.react";
-import { Copy, Trophy, Volume2, VolumeX } from "lucide-react";
+import { Copy, Trophy } from "lucide-react";
 import { Avatar, names, colors } from "./Avatar";
 import { switchProfile } from "../client";
 import { guest, request, type Guest } from "./guest";
@@ -664,8 +666,9 @@ function OnlineCup({ route }: { route: string }) {
     [pool, choose] = useState(games);
   const [pending, wait] = useState(""),
     [name, rename] = useState("");
-  const [sound] = useState(effects),
-    [mute, toggle] = useState(true);
+  const [sound] = useState(effects);
+  const [audible] = useMusic();
+  const mute = !audible;
   const [reason, record] = useState(""),
     [origin, start] = useState(0),
     [delay, lag] = useState(0);
@@ -990,15 +993,7 @@ function OnlineCup({ route }: { route: string }) {
             <a href="#games">← Arcade</a>
           )}
           <b>CLOUDRUSH · ONLINE</b>
-          <button
-            aria-label={mute ? "Enable sound" : "Mute"}
-            onClick={() => {
-              sound.unlock();
-              toggle(!mute);
-            }}
-          >
-            {mute ? <VolumeX /> : <Volume2 />}
-          </button>
+          <SoundButton unlock={sound.unlock} />
         </div>
         {error && (
           <p role="alert">

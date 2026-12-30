@@ -1,3 +1,4 @@
+import "./music";
 import { changes, activate, request, type Guest } from "./platform/guest";
 
 changes.onmessage = () => location.reload();

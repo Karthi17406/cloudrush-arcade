@@ -1,3 +1,4 @@
+import { useMusic } from "./music";
 import { SoloReturn } from "./SoloReturn";
 import { solo } from "./client";
 import { Launcher, type SoloGame } from "./Launcher";
@@ -29,38 +30,17 @@ const CloudPulse = lazy(() => import("./pulse/CloudPulse"));
 const Cloudfall = lazy(() => import("./cloudfall/Cloudfall"));
 const CloudSlice = lazy(() => import("./slice/CloudSlice"));
 function MenuMusic() {
-  const track = useRef<HTMLAudioElement>(null);
-  const [audible, setAudible] = useState(false);
-  useEffect(() => {
-    const audio = track.current!;
-    audio.volume = 0.3;
-    return () => audio.pause();
-  }, []);
-
+  const [audible, setMusic] = useMusic();
   const label = audible ? "Mute music" : "Play music";
   return (
-    <>
-      <audio
-        ref={track}
-        src="/retro-game.mp3"
-        loop
-        preload="metadata"
-        onPlaying={() => setAudible(true)}
-        onPause={() => setAudible(false)}
-      />
-      <button
-        className="motion music"
-        aria-label={label}
-        title={label}
-        onClick={() => {
-          const audio = track.current!;
-          if (audio.paused) audio.play().catch(() => setAudible(false));
-          else audio.pause();
-        }}
-      >
-        {audible ? <Volume2 /> : <VolumeX />}
-      </button>
-    </>
+    <button
+      className="motion music"
+      aria-label={label}
+      title={label}
+      onClick={() => setMusic(!audible)}
+    >
+      {audible ? <Volume2 /> : <VolumeX />}
+    </button>
   );
 }
 
