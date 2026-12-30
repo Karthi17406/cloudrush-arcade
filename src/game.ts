@@ -296,8 +296,9 @@ export function step(
   t: number,
   taken: number[],
   stream?: Stream,
+  endless = false,
 ) {
-  if (p.out || p.finish || t < 0 || t > 60) return;
+  if (p.out || p.finish || t < 0 || (!endless && t > 60)) return;
   move(p, k, dt, env, t);
   p.recoveryPeak = Math.max(p.recoveryPeak, p.y);
   p.peak = Math.max(p.peak, Math.min(top, p.y));
@@ -393,7 +394,7 @@ export function score(p: P) {
     Math.floor((p.peak / top) * 100) * points.height +
     p.crystals * points.crystal +
     p.rescues * points.rescue +
-    (p.finish ? points.summit + Math.floor(60 - p.finish) * points.second : 0)
+    (p.finish ? points.summit + Math.max(0, Math.floor(60 - p.finish)) * points.second : 0)
   );
 }
 export function awards(p: P) {

@@ -13,6 +13,10 @@ export const names = [
   "Critical Dimension",
   "Infinite Dimension",
 ];
+export function reversedAt(n: number) {
+  const z = zone(n);
+  return z >= 3 && (n % 12 === 4 || n % 12 === 5 || (z >= 5 && n % 12 === 9));
+}
 export function zone(n: number) {
   return Math.floor(n / PER_ZONE) + 1;
 }
@@ -70,8 +74,7 @@ export function section(n: number): Section {
     kind,
     side,
     offset: side * (18 + noise(n * 21) * 9),
-    reversed:
-      z >= 3 && (n % 12 === 4 || n % 12 === 5 || (z >= 5 && n % 12 === 9)),
+    reversed: reversedAt(n),
     gate: n % 3 === 2,
     phase: noise(n + 417) * 6.28,
   };

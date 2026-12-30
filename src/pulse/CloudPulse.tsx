@@ -1,8 +1,8 @@
 import { WireField } from "../WireField";
-import { beginCasual, type Casual } from "../platform/casual";
+import { endlessBest, beginCasual, type Casual } from "../platform/casual";
 import { adapters } from "../platform/adapters";
 import { RunSummary } from "../platform/Results";
-import { records } from "../platform/guest";
+import { guest as profileGuest, records } from "../platform/guest";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowLeft,
@@ -20,6 +20,8 @@ import {
   clock,
   guide,
   LENGTH,
+  speed,
+  reversedAt,
   newWave,
   RATE,
   zoneName,
@@ -185,7 +187,10 @@ export default function CloudPulse({
     c.run = newWave(practice);
     c.run.emit = emit;
     c.checkpoint = { ...c.run };
-    c.best = Number(records().getItem(key(c.player)) || 0);
+    c.best = Math.max(
+      endlessBest("cloudpulse"),
+      Number(records().getItem(key(c.player)) || 0),
+    );
     c.record = false;
     c.achievements = [];
     c.until = 0;
@@ -423,13 +428,18 @@ export default function CloudPulse({
             </div>
           </div>
           <div className="cp-notice">
-            {s.part.reversed
-              ? "⇅ Inverted · Hold to dive"
-              : s.ticks < c.until
-                ? c.message
-                : s.ticks < 3 * RATE
-                  ? "Hold to rise · Release to dive"
-                  : ""}
+            {(s.part.n + 1) * LENGTH - s.x < speed(s) * 0.65 &&
+            reversedAt(s.part.n + 1) !== s.part.reversed
+              ? s.part.reversed
+                ? "↑ Normal controls ahead"
+                : "⇅ Inversion ahead"
+              : s.part.reversed
+                ? "⇅ Inverted · Hold to dive"
+                : s.ticks < c.until
+                  ? c.message
+                  : s.ticks < 3 * RATE
+                    ? "Hold to rise · Release to dive"
+                    : ""}
           </div>
         </>
       ) : (
@@ -447,6 +457,12 @@ export default function CloudPulse({
               <input
                 type="text"
                 aria-label="Nickname"
+                readOnly={!!profileGuest}
+                title={
+                  profileGuest
+                    ? "Edit your nickname in Fan Passport"
+                    : undefined
+                }
                 placeholder="Guest nickname"
                 maxLength={14}
                 value={name}
@@ -481,13 +497,8 @@ export default function CloudPulse({
               <div className="cp-eyebrow">
                 {c.player} · {s.dead ? "Signal lost" : "Run ended"}
               </div>
-              <h2 className={c.record ? "cp-record" : ""}>
-                {c.record ? "New personal best · " : ""}
-                {s.score} pts
-              </h2>
-              <div>
-                {c.rank} · Best {c.best}
-              </div>
+              <h2>{s.score} pts</h2>
+              <div>{c.rank}</div>
               <div className="cp-stats">
                 {[
                   clock(s.ticks) + " survived",

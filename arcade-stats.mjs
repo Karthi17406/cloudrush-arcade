@@ -43,9 +43,52 @@ export function statsRoutes(api, db, clock) {
     if (entries) award.run(player, "First Verified Competition", clock());
     if (won) award.run(player, "First Competition Victory", clock());
   }
+  // Only finalized, replay-backed rounds count. Voids and exhibitions must
+  // never leak into competitive records or casual AP.
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS cup_replay_player ON cup_replays(player,cup)",
+  );
+  const history = db.prepare(`
+    WITH runs AS (
+      SELECT player AS playerId, session AS sessionId, attempt AS attemptId,
+        game,mode,score,seconds,reason,metrics,ap AS normalizedScore,
+        created,rowid AS seq,'unverified' AS verification
+      FROM arcade_runs WHERE player=$player
+      UNION ALL
+      SELECT e.player,h.id,r.attempt,json_extract(h.rules,'$.game'),'rival-arena',
+        r.score,1.0*r.ticks/json_extract(h.rules,'$.tickRate'),r.reason,d.metrics,
+        d.points,r.verified,r.rowid,'verified'
+      FROM heat_entries e JOIN heats h ON e.heat=h.id
+      JOIN heat_results r ON r.attempt=e.id JOIN heat_details d ON d.attempt=r.attempt
+      WHERE e.player=$player AND e.status='verified'
+      UNION ALL
+      SELECT p.player,p.round,p.attempt,json_extract(round.value,'$.game'),'championship',
+        json_extract(result.value,'$.score'),
+        1.0*json_extract(result.value,'$.tick')/json_extract(c.state,'$.draw['||round.key||'].tickRate'),
+        json_extract(result.value,'$.reason'),json_extract(result.value,'$.metrics'),
+        json_extract(result.value,'$.points'),json_extract(round.value,'$.start'),p.rowid,'verified'
+      FROM cup_replays p JOIN cups c ON p.cup=c.code
+      JOIN json_each(c.state,'$.rounds') round ON json_extract(round.value,'$.id')=p.round
+      JOIN json_each(round.value,'$.results') result ON result.key=p.player
+      WHERE p.player=$player AND NOT json_extract(c.state,'$.demo')
+    ), ranked AS (
+      SELECT *,max(score) OVER (PARTITION BY game,mode ORDER BY created,seq
+        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previous,
+        row_number() OVER (PARTITION BY verification ORDER BY created DESC,seq DESC) AS position
+      FROM runs
+    ) SELECT * FROM ranked WHERE position<=15 ORDER BY position
+  `);
   api.get("/stats", (req, res) => {
     const id = req.guest.id;
     verified(id);
+    const recent = history
+      .all({ player: id })
+      .map(({ seq, position, previous, ...row }) => ({
+        ...row,
+        metrics: JSON.parse(row.metrics),
+        best: Math.max(previous ?? 0, row.score),
+        newRecord: row.score > (previous ?? 0),
+      }));
     const all = (sql) => db.prepare(sql).all(id);
     res.json({
       totals: all(
@@ -54,9 +97,10 @@ export function statsRoutes(api, db, clock) {
       records: all(
         "SELECT game,mode,count(*) played,max(score) best FROM arcade_runs WHERE player=? GROUP BY game,mode",
       ),
-      history: all(
-        "SELECT game,mode,score,seconds,ap,reason,metrics,created FROM arcade_runs WHERE player=? ORDER BY created DESC,rowid DESC LIMIT 15",
-      ).map((r) => ({ ...r, metrics: JSON.parse(r.metrics) })),
+      history: recent
+        .filter((r) => r.verification === "unverified")
+        .map((r) => ({ ...r, ap: r.normalizedScore })),
+      verified: recent.filter((r) => r.verification === "verified"),
       awards: all(
         "SELECT title FROM arcade_awards WHERE player=? ORDER BY earned,rowid",
       ).map((a) => a.title),
@@ -161,7 +205,12 @@ export function statsRoutes(api, db, clock) {
       db.exec("COMMIT");
       res
         .status(201)
-        .json({ best: Math.max(previous ?? 0, score), ap, unlocked });
+        .json({
+          best: Math.max(previous ?? 0, score),
+          newRecord: score > (previous ?? 0),
+          ap,
+          unlocked,
+        });
     } catch (e) {
       db.exec("ROLLBACK");
       throw e;

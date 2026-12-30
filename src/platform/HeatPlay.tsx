@@ -1,3 +1,4 @@
+import { publish } from "./gameEvents";
 import { useEffect, useRef, useState } from "react";
 import { scene } from "../slice/scene";
 import { sound } from "../slice/sound";
@@ -25,6 +26,7 @@ type Props = {
   config: Config;
   rules: OfficialConfig;
   code: string;
+  exhibition?: boolean;
   channel?: "cup" | "heat";
   complete: (body: object) => Promise<void>;
 };
@@ -35,6 +37,7 @@ export function HeatPlay({
   code,
   complete,
   channel = "heat",
+  exhibition,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [count, show] = useState(5),
@@ -47,7 +50,16 @@ export function HeatPlay({
   const press = useRef<(cell: number, visible: number) => void>(() => {});
   const [used, mark] = useState(-1);
   useEffect(() => {
-    const session = createSession(config);
+    const session = createSession(config, (event) =>
+      publish(
+        event,
+        exhibition
+          ? "exhibition"
+          : channel === "cup"
+            ? "championship"
+            : "rival-arena",
+      ),
+    );
     const runner = signal ? null : simulation(rules);
     const wave = runner?.pulse ? painter(canvas.current!) : null;
     const board = runner?.slice ? scene(canvas.current!) : null;

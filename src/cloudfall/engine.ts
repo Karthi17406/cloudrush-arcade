@@ -1,3 +1,4 @@
+export const REPLAY_LIMIT = 256 * 1024;
 // Positive depth points down. Angles are measured from the camera-facing radius.
 export const HZ = 120,
   LIMIT = 60 * HZ,
@@ -74,7 +75,7 @@ export function deck(index: number, seed: number, stage: number): Deck {
     danger: index < 3 ? 0 : 0.43 + d * 0.31,
     speed:
       d >= 2 && index % 3 === 1
-        ? (d === 2 ? 0.48 : 0.82) * (index % 2 ? 1 : -1)
+        ? (d >= 3 ? 0.82 : 0.48 + (d - 2) * 0.34) * (index % 2 ? 1 : -1)
         : 0,
     unstable: d >= 2 && index % 5 === 3,
     expires: 0,
@@ -137,7 +138,9 @@ function clear(s: Run, p: Deck, smash: boolean) {
     const stage =
       s.mode === "challenge"
         ? Math.floor(s.tick / (15 * HZ))
-        : Math.floor(index / 12);
+        : s.mode === "endless"
+          ? (index - 6) / 12
+          : Math.floor(index / 12);
     s.decks.push(deck(index, s.seed, stage));
   }
 }

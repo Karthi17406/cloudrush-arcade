@@ -57,7 +57,7 @@ try {
     p.evaluate(() => JSON.parse(localStorage.getItem("cloudslice.profile.v1")));
   const state = () =>
     p
-      .locator(".cs canvas")
+      .locator('.cs canvas[aria-label="CloudSlice course"]')
       .evaluate((e) => e.dataset.state.split(",").map(Number));
   await p.getByLabel("Nickname").fill("Nova");
   await click("Audio settings");
@@ -83,7 +83,7 @@ try {
   await p.locator(".cs-over").waitFor();
   assert.equal(
     await p
-      .locator(".cs canvas")
+      .locator('.cs canvas[aria-label="CloudSlice course"]')
       .evaluate((e) => e.dataset.state.split(",")[9]),
     "hit",
   );
@@ -92,7 +92,9 @@ try {
   async function course(taps, miss = false) {
     await p.evaluate(
       ({ taps, miss }) => {
-        const el = document.querySelector(".cs canvas");
+        const el = document.querySelector(
+          '.cs canvas[aria-label="CloudSlice course"]',
+        );
         let jumps = 0,
           at = 0,
           queue = [];
@@ -131,12 +133,16 @@ try {
   }
 
   await p.waitForFunction(() =>
-    document.querySelector(".cs canvas").dataset.state.startsWith("0,"),
+    document
+      .querySelector('.cs canvas[aria-label="CloudSlice course"]')
+      .dataset.state.startsWith("0,"),
   );
   const offset = await p.evaluate(() => window.meter.ticks);
   await course([]);
   await p.waitForFunction(() => {
-    const v = document.querySelector(".cs canvas").dataset.state.split(",");
+    const v = document
+      .querySelector('.cs canvas[aria-label="CloudSlice course"]')
+      .dataset.state.split(",");
     return (+v[1] > 37 && +v[4]) || v[9];
   });
   const check = await state();
@@ -221,14 +227,18 @@ try {
   assert.equal(stats.miss, "fall");
   await p.waitForFunction(
     () =>
-      +document.querySelector(".cs canvas").dataset.state.split(",")[0] > 7320,
+      +document
+        .querySelector('.cs canvas[aria-label="CloudSlice course"]')
+        .dataset.state.split(",")[0] > 7320,
     null,
     { timeout: 130000 },
   );
   assert.deepEqual((await state()).slice(1), check.slice(1));
   console.log("still playing", await state());
   await p.evaluate(() => {
-    const el = document.querySelector(".cs canvas");
+    const el = document.querySelector(
+      '.cs canvas[aria-label="CloudSlice course"]',
+    );
     function spam() {
       if (document.querySelector(".cs-over")) return;
       el.dispatchEvent(

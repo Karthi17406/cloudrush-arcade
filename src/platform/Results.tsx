@@ -1,12 +1,19 @@
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Avatar } from "./Avatar";
-import { titles, label, modes } from "./arcadeRules";
-import { bestKey, summary, readStats, type Stats } from "./casual";
+import { titles, label, modes, milestones } from "./arcadeRules";
+import {
+  bestKey,
+  summary,
+  readStats,
+  type Receipt,
+  type Stats,
+} from "./casual";
 import type { GameId, Metrics } from "./lifecycle";
 import { guest, records } from "./guest";
 import "./results.css";
 
+const scoreText = (value: number) => value + (value === 1 ? " pt" : " pts");
 const duration = (seconds: number) =>
   Math.floor(Math.round(seconds * 10) / 600) +
   "m " +
@@ -29,14 +36,13 @@ export function useStats() {
     [failed, fail] = useState(false);
   useEffect(() => {
     let live = true;
-    if (guest)
-      readStats()
-        .then((d) => {
-          if (live) set(d);
-        })
-        .catch(() => {
-          if (live) fail(true);
-        });
+    readStats()
+      .then((d) => {
+        if (live) set(d);
+      })
+      .catch(() => {
+        if (live) fail(true);
+      });
     return () => {
       live = false;
     };
@@ -60,23 +66,37 @@ export function RecordLine({ game, data }: { game: GameId; data?: Stats }) {
   );
 }
 export function ProfileStats() {
+  const { data, failed } = useStats();
+  return <RecordHistory data={data} failed={failed} />;
+}
+export function RecordHistory({
+  data,
+  failed,
+}: {
+  data?: Stats;
+  failed: boolean;
+}) {
   const recordsHeading = useRef<HTMLElement>(null);
   useEffect(() => {
     if (location.hash === "#arena/profile") recordsHeading.current?.focus();
   }, []);
-  const { data, failed } = useStats();
+
   return (
     <details
       className="arcade-history"
       open={location.hash === "#arena/profile"}
     >
-      <summary ref={recordsHeading}>Arcade records</summary>
+      <summary ref={recordsHeading}>
+        {guest ? "Arcade records" : "Records on this device"}
+      </summary>
       {failed
         ? "Records unavailable"
         : data && (
             <>
               <p>
-                Unverified casual play · {data.totals.played} games ·{" "}
+                {guest ? "Profile" : "Shared browser"} · Unverified casual play
+                · {data.totals.played}{" "}
+                {data.totals.played === 1 ? "game" : "games"} ·{" "}
                 {duration(data.totals.seconds)} · {data.totals.ap} AP
               </p>
               {(Object.keys(titles) as GameId[]).map((game) => (
@@ -86,17 +106,44 @@ export function ProfileStats() {
                     .filter((r) => r.game === game)
                     .reduce((n, r) => n + r.played, 0)}{" "}
                   <RecordLine game={game} data={data} />
+                  {milestones[game].map(([, , title, goal]) => (
+                    <div key={title}>
+                      {data?.awards.includes(title) ? "✓" : "◇"} {title} ·{" "}
+                      {goal}
+                    </div>
+                  ))}
                 </div>
               ))}
               <h3>Achievements</h3>
               {data.awards.join(" · ") || "Complete a game to get started."}
-              <h3>Recent runs</h3>
-              {data.history.map((r, i) => (
-                <div key={i}>
-                  {titles[r.game]} · {label(r.mode)} · {r.score} pts · {r.ap} AP
+              {guest && (
+                <>
+                  <h3>Verified matches</h3>
+                  {data.verified.length === 0 && "No verified matches yet."}
+                  {data.verified.map((r) => (
+                    <div key={r.attemptId}>
+                      {titles[r.game]} ·{" "}
+                      {r.mode === "rival-arena"
+                        ? "Rival Arena"
+                        : "Championship"}{" "}
+                      · {scoreText(r.score)}
+                      <p>
+                        {new Date(r.created).toLocaleDateString()} ·{" "}
+                        {duration(r.seconds)} · {r.normalizedScore} competition
+                        points · {r.reason} · Best {scoreText(r.best)}
+                      </p>
+                    </div>
+                  ))}
+                </>
+              )}
+              <h3>Recent casual runs</h3>
+              {data.history.map((r) => (
+                <div key={r.attemptId}>
+                  {titles[r.game]} · {label(r.mode)} · {scoreText(r.score)} ·{" "}
+                  {r.normalizedScore} AP
                   <p>
                     {new Date(r.created).toLocaleDateString()} ·{" "}
-                    {duration(r.seconds)} · {describe(r.metrics)}
+                    {duration(r.seconds)} · {r.reason} · {describe(r.metrics)}
                   </p>
                 </div>
               ))}
@@ -115,16 +162,14 @@ export function RunSummary({
   rank?: string;
 }) {
   const run = summary(game);
-  const [receipt, save] = useState<{
-    ap: number;
-    best: number;
-    unlocked: string[];
-  }>();
+  const [receipt, save] = useState<Receipt>();
   const [failed, fail] = useState(false);
   const [open, show] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     let live = true;
+    save(undefined);
+    fail(false);
     run?.receipt
       .then((v) => {
         if (live) save(v);
@@ -142,15 +187,44 @@ export function RunSummary({
   if (!run) return null;
   const { score, tick, metrics, config } = run.result;
   const info = receipt ?? run.local;
+  const recorded = !failed && (!guest || receipt);
+  const best = recorded
+    ? scoreText(info.best)
+    : failed
+      ? "Unavailable"
+      : "Saving…";
+  const record =
+    recorded && info.newRecord ? (
+      <span className="run-record">New record</span>
+    ) : null;
   const go = (hash: string) => {
     location.replace("/#" + hash);
     location.reload();
   };
   return (
     <>
-      <button className="run-details" onClick={() => show(true)}>
-        Run summary · {info.ap} AP
-      </button>
+      <div className="run-recap">
+        <div aria-live="polite">
+          Personal best · {best} {record}
+          {recorded &&
+            info.unlocked
+              .filter((a) => milestones[game].some((m) => m[2] === a))
+              .map((a) => (
+                <div className="run-record" key={a}>
+                  ★ {a}
+                </div>
+              ))}
+        </div>
+        <button className="run-details" onClick={() => show(true)}>
+          Run summary · {info.ap} AP
+        </button>
+        {game === "skybound" && config.mode !== "team" && (
+          <button className="run-back" onClick={() => go("games")}>
+            Back to Arcade
+          </button>
+        )}
+        {failed && <span role="alert">Run not saved</span>}
+      </div>
       {open &&
         createPortal(
           <dialog
@@ -162,9 +236,10 @@ export function RunSummary({
             <div>
               <Avatar {...(guest ?? { avatar: 0, color: 0 })} />
               {guest?.name ||
-                records().getItem(
-                  game === "cloudslice" ? "sliceName" : "name",
-                ) ||
+                (records().getItem("name") ??
+                  (game === "cloudslice"
+                    ? records().getItem("sliceName")
+                    : null)) ||
                 "Guest"}{" "}
               <button
                 aria-label="Close summary"
@@ -176,10 +251,13 @@ export function RunSummary({
             <em>
               {titles[game]} / {label(config.mode)}
             </em>
-            <h2>{score} pts</h2>
+            <h2>{scoreText(score)}</h2>
+            {record}
+            <p>
+              {run.result.reason} · {duration(tick / config.tickRate)}
+            </p>
             <div>
-              Best {info.best} · {duration(tick / config.tickRate)} · +{info.ap}{" "}
-              AP
+              Personal best · {best} · +{info.ap} AP
             </div>
             <p>{describe(metrics)}</p>
             {rank?.includes("#") && <p>{rank}</p>}

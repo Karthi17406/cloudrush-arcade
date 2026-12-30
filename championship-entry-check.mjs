@@ -32,6 +32,7 @@ try {
       await p.screenshot({ path: dir + "/" + width + "-" + label + ".png" });
     };
     await p.goto(server.url + "/#games");
+    await click("More navigation");
     await click("Cloud9 Championship");
     await p.getByLabel("Nickname").fill("Sky");
     await p.getByLabel("Avatar").selectOption("2");
@@ -69,8 +70,9 @@ try {
     assert.equal(await p.locator(".cup").evaluate((el) => el.scrollTop), 0);
     await click("Restart same challenge");
     await p.locator('.cup[data-phase="ready"]').waitFor();
-    await p.getByRole("link", { name: /Arcade/ }).click();
-    await p.getByRole("button", { name: "Cloud9 Championship" }).waitFor();
+    await p.getByRole("link", { name: /Home/ }).click();
+    await p.locator(".rush-intro").waitFor();
+    assert.equal(new URL(p.url()).hash, "#home");
     assert.deepEqual(errors, []);
     await p.close();
     console.log(

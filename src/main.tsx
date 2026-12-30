@@ -2,7 +2,7 @@ import { WireField } from "./WireField";
 import { ascent } from "./client";
 import { RunSummary } from "./platform/Results";
 import { stormLine } from "./platform/arcadeRules";
-import { records } from "./platform/guest";
+import { guest as profileGuest, records } from "./platform/guest";
 import { Arcade } from "./arcade";
 import { Hazards } from "./hazards";
 import { danger } from "./rockfall";
@@ -188,6 +188,8 @@ function Outfit() {
       <input
         maxLength={14}
         aria-label="Display name"
+        readOnly={!!profileGuest}
+        title={profileGuest ? "Edit your nickname in Fan Passport" : undefined}
         value={name}
         placeholder="Display name"
         onChange={(e) => {
@@ -500,7 +502,6 @@ function Results() {
           retry={host ? undefined : () => solo(mode === "practiceOver")}
           rank={host ? "Room #" + (list.indexOf(me) + 1) : undefined}
         />
-        Personal best · {records().getItem("best:" + me.name) || 0} pts
         {!host ? (
           <button
             className="gold"
@@ -573,7 +574,11 @@ export function Hud() {
       <aside>
         <strong>
           <span>
-            {mode === "official" ? "Live" : "#" + (rank().indexOf(p) + 1)}
+            {endless
+              ? "Best " + ascent.best
+              : mode === "official"
+                ? "Live"
+                : "#" + (rank().indexOf(p) + 1)}
           </span>{" "}
           {score(p) + (endless ? ascent.bank : 0)} <em>PTS</em>
         </strong>

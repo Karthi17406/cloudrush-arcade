@@ -1,164 +1,239 @@
 .cloudrush-landing .arcade-games:has(.picker) {
-  position: relative;
-  isolation: isolate;
-  width: min(100%, 1200px);
+  width: min(100%, 1040px);
   margin: auto;
-  padding: 76px 0 48px;
+  padding: 12px 0;
+  min-height: 0;
+}
+.game-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(calc(100% - 2 * var(--gutter)), 1040px);
+  margin: 0 auto;
+  padding: 16px 0 10px;
+}
+.cloudrush-landing .game-strip a,
+.game-strip .motion,
+.picker .game-options {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid #78cfff38;
+  background: #07192cd9;
+  color: #c0e6ff;
+}
+.game-strip strong {
+  flex: 1;
+  text-align: left;
+  text-transform: uppercase;
+  color: white;
+  font: 800 italic clamp(20px, 3vw, 34px)/1 var(--title);
+  letter-spacing: 0.025em;
+  margin-left: 6px;
+}
+#arcade-links {
+  position: fixed;
+  inset: 72px max(var(--gutter), calc(50% - 520px)) auto auto;
+  margin: 0;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid #336387;
+  background: #07192c;
+  box-shadow: 0 12px 50px #000b;
+}
+#arcade-links button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: white;
+  font-size: 16px;
+}
+#arcade-links button:hover {
+  background: #163355;
 }
 .picker {
   width: 100%;
-  text-align: center;
-}
-.picker-kicker {
-  width: fit-content;
-  margin: auto;
-  padding: 6px 15px;
-  border-radius: 14px;
-  background: #03101deb;
-
-  font:
-    800 clamp(10px, 1vw, 13px) Nunito,
-    sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
-  color: #88dcff;
-}
-.picker-kicker span {
-  color: #b7ffc7;
-  display: inline-block;
-}
-.picker-kicker span:before {
-  content: "/";
-  margin: 0 14px;
-  color: white;
-}
-.picker h2 {
-  margin: 10px 0 clamp(22px, 3vw, 40px);
-  font: 800 clamp(38px, 5vw, 78px)/1 var(--title);
-  letter-spacing: -0.015em;
-  color: white;
-  transform: skewX(-8deg);
-  text-shadow: 0 3px 18px #01070f;
 }
 .game-deck {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(18px, 2.4vw, 36px);
+  gap: clamp(8px, 1.55vh, 18px);
+  margin-bottom: 14px;
 }
 .game-tile {
-  --accent: #ffcf65;
-  --edge: #ffae39;
-  --surface: #192e3b;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
+  --accent: #ffd16c;
+  display: grid;
+  grid-template-columns: 21% minmax(0, 1fr) 12% 13% 44px;
+  align-items: center;
+  gap: clamp(12px, 2vw, 26px);
+  height: clamp(100px, 14.7vh, 150px);
+  padding-right: clamp(12px, 2vw, 26px);
+  border-radius: 16px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
-  border-radius: 20px;
-  background: linear-gradient(152deg, var(--surface) 35%, #07111f 93%);
-  box-shadow: 0 16px 44px #0009;
-  transition:
-    transform 0.35s ease,
-    box-shadow 0.35s,
-    border-color 0.35s;
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--accent) 14%, #04101e),
+    #071625f7 62%
+  );
+  border: 1px solid color-mix(in srgb, var(--accent) 33%, transparent);
+  text-align: left;
+  transition: border-color 0.2s;
 }
 .signal-tile {
-  --accent: #67f6ff;
-  --edge: #4cb9ff;
-  --surface: #0a2250;
+  --accent: #64e6ff;
+}
+.fall-tile {
+  --accent: #bea9ff;
+}
+.pulse-tile {
+  --accent: #81f7c6;
+}
+.slice-tile {
+  --accent: #ffb885;
 }
 .game-preview {
-  aspect-ratio: 16/9;
+  height: 100%;
+  min-height: 0;
   position: relative;
   overflow: hidden;
-}
-.game-preview:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(transparent 80%, #07111f77);
-  border-bottom: 2px solid var(--accent);
+  background: #06142a;
 }
 .game-preview > * {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.6s;
 }
-.game-info {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  padding: clamp(18px, 2vw, 30px);
+.game-preview:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 72%, #05152880);
+  border-right: 2px solid var(--accent);
 }
 .game-info h3 {
-  margin: 0;
-  font: 800 clamp(38px, 4vw, 60px)/1 var(--title);
-  transform: skewX(-8deg);
+  margin: 0 0 5px;
+  font: 800 italic clamp(26px, 3.3vw, 42px)/1 var(--title);
   text-transform: uppercase;
-  letter-spacing: -0.015em;
+  color: white;
 }
-.game-subtitle {
-  margin-top: 7px;
-  color: var(--accent);
-  font: 800 clamp(17px, 1.55vw, 23px) var(--title);
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-}
-.picker .game-info p {
-  margin: 10px 0 18px;
+.game-info span,
+.game-best {
   font:
-    600 16px/1.45 Nunito,
+    700 14px/1.3 Nunito,
     sans-serif;
-  letter-spacing: 0;
-  color: #d4e1ed;
+  color: #b4cbdf;
 }
-.game-tags {
+.game-best {
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.game-best b {
+  display: block;
+  font: 700 23px var(--title);
+  color: var(--accent);
+}
+.picker .launch-game {
   display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-top: auto;
-  margin-bottom: 22px;
-}
-.game-tags span {
-  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  border-radius: 6px;
-  background: #ffffff0b;
-  border: 1px solid #ffffff20;
-  padding: 6px 8px;
-  font:
-    800 12px Nunito,
-    sans-serif;
-  color: #edf6ff;
-}
-.game-tags svg {
-  width: 15px;
-  height: 15px;
-  color: var(--accent);
-}
-.picker button.launch-game {
-  width: 100%;
-  min-height: 51px;
-  background: linear-gradient(105deg, var(--accent), var(--edge));
-  color: #061325;
-  border: 0;
+  justify-content: center;
+  gap: 6px;
+  background: var(--accent);
+  border: none;
   border-radius: 9px;
-  font: 800 22px var(--title);
-  letter-spacing: 0.09em;
-  transition:
-    filter 0.2s,
-    transform 0.2s;
+  padding: 0;
+  font: 800 19px var(--title);
+  color: #061425;
 }
-.launch-game:focus-visible {
-  outline: 3px solid white;
-  outline-offset: 4px;
-}
-.game-tile:is(:hover, :focus-within) {
+.picker .game-tile:is(:hover, :focus-within),
+.picker .game-options:hover {
   border-color: var(--accent);
-  box-shadow: 0 0 28px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+@media (max-width: 760px) {
+  .cloudrush-landing:has(.picker) {
+    --gutter: 12px;
+  }
+  .game-strip {
+    gap: 5px;
+    padding: 10px 0 0;
+  }
+  .game-strip strong {
+    margin: 0;
+    font-size: clamp(17px, 5.3vw, 26px);
+  }
+  .game-strip .arcade-media {
+    display: contents;
+  }
+  .game-tile {
+    grid-template-columns: 22% minmax(0, 1fr) 72px 44px;
+    grid-template-rows: 1fr 1fr;
+    gap: 0 8px;
+    padding-right: 7px;
+    height: clamp(92px, 13.6svh, 120px);
+    border-radius: 12px;
+  }
+  .game-preview,
+  .game-tile button {
+    grid-row: 1/3;
+  }
+  .game-preview {
+    grid-column: 1;
+  }
+  .game-preview svg {
+    width: 200%;
+    margin-left: -50%;
+  }
+  .game-info,
+  .game-best {
+    grid-column: 2;
+    text-align: left;
+  }
+  .game-info {
+    grid-row: 1;
+    align-self: end;
+  }
+  .game-info h3 {
+    font-size: clamp(20px, 5.6vw, 30px);
+    margin-bottom: 0;
+  }
+  .game-info span {
+    display: none;
+  }
+  .game-best {
+    grid-row: 2;
+    align-self: start;
+    margin-top: 4px;
+    font-size: 10px;
+  }
+  .game-best b {
+    display: inline;
+    font-size: 16px;
+  }
+  .picker .launch-game {
+    grid-column: 3;
+    font-size: 16px;
+    gap: 3px;
+  }
+  .picker .game-options {
+    grid-column: 4;
+  }
+}
+@media (max-width: 370px) {
+  .game-tile {
+    grid-template-columns: 17% 1fr 60px 44px;
+    column-gap: 4px;
+  }
+  .game-strip strong {
+    font-size: 16px;
+  }
+  .picker .launch-game svg {
+    display: none;
+  }
 }
 @keyframes orbit-target {
   to {
@@ -176,12 +251,6 @@
     opacity: 0.5;
   }
 }
-@keyframes deck-entry {
-  from {
-    opacity: 0.2;
-    translate: 0 24px;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .picker[data-paused="false"] .orb-spin {
     animation: orbit-target 26s linear infinite;
@@ -192,86 +261,4 @@
   .picker[data-paused="false"] .spark-field {
     animation: lift-sparks 3s ease-in-out infinite alternate;
   }
-  @supports (animation-timeline: view()) {
-    .picker[data-paused="false"] .game-tile {
-      animation: deck-entry linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 36%;
-    }
-    .picker[data-paused="false"] .signal-tile {
-      animation-range: entry 0% entry 46%;
-    }
-  }
-  @media (hover: hover) {
-    .game-tile:hover {
-      transform: translateY(-4px) scale(1.008);
-    }
-    .game-tile:hover .arena-art {
-      transform: scale(1.035);
-    }
-  }
-}
-@media (max-width: 760px) {
-  .game-deck {
-    grid-template-columns: 1fr;
-  }
-  .picker-kicker span {
-    display: block;
-    margin-top: 4px;
-  }
-  .picker-kicker span:before {
-    display: none;
-  }
-  .picker h2 {
-    font-size: clamp(31px, 9vw, 52px);
-  }
-}
-.slice-tile {
-  --accent: #ffde66;
-  --edge: #76f7ff;
-  --surface: #145579;
-}
-@media (min-width: 761px) {
-  .game-deck .slice-tile {
-    grid-column: 1/-1;
-    display: grid;
-    grid-template-columns: 1.35fr 1fr;
-    align-items: center;
-  }
-  .slice-tile .game-preview {
-    height: 100%;
-    width: 100%;
-    aspect-ratio: auto;
-  }
-}
-.pulse-tile {
-  --accent: #8affca;
-  --edge: #53dffa;
-  --surface: #063443;
-}
-.fall-tile {
-  --accent: #bcabff;
-  --edge: #78ddff;
-  --surface: #18265b;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .picker[data-paused="false"] :is(.fall-tile, .pulse-tile, .slice-tile) img {
-    animation: cf-preview 7s ease-in-out infinite alternate;
-  }
-  @keyframes cf-preview {
-    to {
-      transform: scale(1.08);
-      filter: brightness(1.14);
-    }
-  }
-}
-.picker .record-caption {
-  color: #cdf4ff;
-  font: 800 15px Nunito;
-  margin: -12px 0 24px;
-}
-.picker .game-info p + p {
-  margin: 4px 0;
-  font-size: 14px;
-  color: #cbdeef;
 }

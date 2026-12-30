@@ -1,5 +1,5 @@
 import express from "express";
-import { replay, SEED, LIMIT } from "./src/cloudfall/engine.ts";
+import { replay, SEED, LIMIT, REPLAY_LIMIT } from "./src/cloudfall/engine.ts";
 import { arcadePoints } from "./src/cloudfall/points.ts";
 
 export function cloudfallBoard(app, db) {
@@ -34,7 +34,7 @@ export function cloudfallBoard(app, db) {
   });
   app.post(
     "/cloudfall/run",
-    express.raw({ type: "application/octet-stream", limit: "256kb" }),
+    express.raw({ type: "application/octet-stream", limit: REPLAY_LIMIT }),
     (req, res) => {
       const { mode, id, name } = req.query,
         seed = Number(req.query.seed);

@@ -337,3 +337,30 @@ canvas.wire-field.menu-wires {
 .cs:has(.cs-shop) > canvas.menu-wires {
   background: #01040ab0;
 }
+.signal-pace {
+  color: #badefa;
+  font-size: 14px;
+}
+.signal-pace progress {
+  display: block;
+  width: min(78vw, 320px);
+  height: 7px;
+  margin: 8px auto;
+  accent-color: #58dfff;
+}
+.signals button {
+  position: relative;
+}
+.signals .active span {
+  position: absolute;
+  top: 5px;
+  left: 8px;
+  color: #07324e;
+  font-size: 16px;
+}
+.signals button:not(.active) {
+  color: #89afd1;
+}
+.signals button:hover {
+  transform: none;
+}

@@ -1,8 +1,9 @@
+import { set } from "../client";
 import { WireField } from "../WireField";
-import { beginCasual, type Casual } from "../platform/casual";
+import { endlessBest, beginCasual, type Casual } from "../platform/casual";
 import { adapters } from "../platform/adapters";
 import { RunSummary } from "../platform/Results";
-import { records } from "../platform/guest";
+import { guest as profileGuest, records } from "../platform/guest";
 import { useEffect, useReducer, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -47,6 +48,7 @@ export default function CloudSlice({ quick }: { quick?: boolean }) {
       account,
       settings: false,
       record:false,
+      personalBest:0,
       s:createRun(1),
       mode:"menu" as Mode,
       preview: 0,
@@ -54,7 +56,7 @@ export default function CloudSlice({ quick }: { quick?: boolean }) {
       tap: 0,
       rank: "",
       casual: null as Casual | null,
-      name: records().getItem("sliceName") || "",
+      name: records().getItem("name") ?? records().getItem("sliceName") ?? "",
       board: [] as { name: string; score: number }[],
       message: "",
       upload: null as ReturnType<typeof upload> | null,
@@ -73,6 +75,7 @@ export default function CloudSlice({ quick }: { quick?: boolean }) {
     g.rank = "";
     pop.current?.replaceChildren();
     g.account = profile();
+    g.personalBest = endlessBest("cloudslice");
     g.s=createRun(Math.floor(Math.random()*2147483647));
     g.record=false;
     g.settings=false;
@@ -354,7 +357,7 @@ export default function CloudSlice({ quick }: { quick?: boolean }) {
         <>
           <div className="cs-hud">
             LEVEL {difficulty(s.x)} · {Math.floor(s.x)} m
-            <strong>{s.score.toLocaleString()}</strong> BEST {Math.max(account.best,s.score)} ·
+            <strong>{s.score.toLocaleString()}</strong> BEST {Math.max(g.personalBest,account.best,s.score)} ·
             ×{multiplier(s.combo)}
             <div className="cs-meter">
               <div
@@ -365,7 +368,7 @@ export default function CloudSlice({ quick }: { quick?: boolean }) {
                 }}
               />
             </div>
-            {s.sliced} sliced · {MAX_FLIPS-s.flips} flips<br/> CLOUD RUSH {rush ? "×2" : s.energy + "%"}
+            {s.combo ? s.combo+" streak" : s.sliced+" sliced"} · {MAX_FLIPS-s.flips} {MAX_FLIPS-s.flips===1?"flip":"flips"}<br/> CLOUD RUSH {rush ? "×2" : s.energy + "%"}
           </div>
           {g.mode === "ready" && (
             <div className="cs-tip">
@@ -391,12 +394,15 @@ export default function CloudSlice({ quick }: { quick?: boolean }) {
               </div>
               <input
                 aria-label="Nickname"
+                readOnly={!!profileGuest}
+                title={profileGuest ? "Edit your nickname in Fan Passport" : undefined}
                 placeholder="Guest nickname"
                 maxLength={14}
                 defaultValue={g.name}
                 onChange={(e) => {
                   g.name = e.target.value;
-                  records().setItem("sliceName", g.name);
+                  records().setItem("name", g.name);
+                  set({ name: g.name });
                 }}
               />
               <button className="cs-primary" onClick={start}>
@@ -479,10 +485,9 @@ export default function CloudSlice({ quick }: { quick?: boolean }) {
           )}
           {g.mode === "over" && (
             <>
-              <div className="cs-sub">GAME OVER</div>
+              <div className="cs-sub">GAME OVER · {s.dead === "hit" ? "Impact" : "Missed landing"}</div>
               <strong>{s.score.toLocaleString()} pts</strong>
-              {g.record && <div className="cs-record">★ NEW RECORD</div>}
-              <div>Best {account.best.toLocaleString()} {g.rank}</div>
+              <div>{g.rank}</div>
               <div>{s.sliced} sliced · {Math.floor(s.x)} m · Max combo {s.best}</div>
               <div>Survived {Math.floor(seconds/60)}m {seconds%60}s · +{s.score+s.coins} coins</div>
               <RunSummary game="cloudslice" rank={g.rank} retry={start}/>

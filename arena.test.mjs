@@ -280,6 +280,7 @@ test("cross-game history, personal bests and unique awards survive handoff, rest
       body.metrics = { hits: 150, misses: 0, accuracy: 100 };
     const result = await a.send("runs", body, 201);
     expect(result.best).toBe(150);
+    expect(result.newRecord).toBe(true);
     await a.send("runs", body, 409);
   }
   await a.send(
@@ -303,12 +304,25 @@ test("cross-game history, personal bests and unique awards survive handoff, rest
     [
       "First Game",
       "Personal Record",
-      "Precision Master",
+      "Precision Master", "Locked On", "Lightning Reflexes",
       "Survival Specialist",
       "Five-Game Explorer",
     ].sort(),
   );
-  expect(before.history[0].score).toBe(560);
+  expect(before.history[0]).toMatchObject({
+    score: 560,
+    best: 560,
+    newRecord: true,
+    sessionId: base.session,
+    playerId: player.id,
+    verification: "unverified",
+  });
+  expect(before.history[1]).toMatchObject({
+    score: 75,
+    best: 150,
+    newRecord: false,
+  });
+  expect(before.history[0].normalizedScore).toBe(before.history[0].ap);
   await a.send("logout", {});
   await stop();
   await start();
@@ -366,6 +380,16 @@ test("invalid casual results are rejected, AP is recalculated and heat records s
     ]),
   );
   expect(stats.totals.played).toBe(1);
+  expect(stats.verified).toHaveLength(1);
+  expect(stats.verified[0]).toMatchObject({
+    game: "cloudfall",
+    mode: "rival-arena",
+    playerId: player,
+    verification: "verified",
+    normalizedScore: expect.any(Number),
+    seconds: expect.any(Number),
+  });
+  expect((await b.send("stats")).verified).toEqual([]);
   expect((await a.send("stats")).awards).toEqual(stats.awards);
   expect((await b.send("stats")).awards).toEqual([]);
 });
@@ -740,6 +764,22 @@ for (const size of [4, 8])
         }
         const state = await view();
         expect(state.rounds.length).toBe(i + 1);
+        const { player, id, attemptId } = attempts[0];
+        const { verified, totals } = await player.send("stats");
+        const outcome = state.rounds[i].results[id];
+        expect(verified[0]).toMatchObject({
+          mode: "championship",
+          game: config.game,
+          sessionId: live.current.id,
+          playerId: id,
+          attemptId,
+          score: outcome.score,
+          normalizedScore: outcome.points,
+          seconds: outcome.tick / config.tickRate,
+          reason: outcome.reason,
+          verification: "verified",
+        });
+        expect(totals.played).toBe(0);
         expect(state.standing[0].lot).toBe(1);
         expect(
           state.standing.every(

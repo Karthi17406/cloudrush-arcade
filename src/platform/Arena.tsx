@@ -1,9 +1,10 @@
+import { publish } from "./gameEvents";
 import { WireField } from "../WireField";
 import { useState, useEffect, useRef } from "react";
-import { set } from "../client";
+import { switchProfile } from "../client";
 import { io } from "socket.io-client";
 import { ArrowLeft, Check, ChevronRight, ShieldCheck } from "lucide-react";
-import { changes, activate, guest, request, type Guest } from "./guest";
+import { guest, request, type Guest } from "./guest";
 import { titles } from "./arcadeRules";
 import { HeatPlay } from "./HeatPlay";
 import { officialRules, type OfficialConfig } from "./competition";
@@ -35,9 +36,6 @@ type Heat = {
   winner: string | null;
   config: OfficialConfig & Omit<Config, "sessionId" | "attemptId" | "playerId">;
   entries: Entry[];
-};
-const broadcast = () => {
-  changes.postMessage("changed");
 };
 export default function Arena() {
   const [selected, select] = useState<GameId>("cloudfall");
@@ -149,9 +147,7 @@ export default function Arena() {
         ? { recovery: key.trim() }
         : { id: person?.id, name, color, avatar },
     );
-    activate(data.player);
-    set({ name: data.player.name });
-    broadcast();
+    switchProfile(data.player);
     setPerson(data.player);
     rename(data.player.name);
     choose(data.player.avatar);
@@ -163,8 +159,7 @@ export default function Arena() {
   async function logout(end = false) {
     await request("logout", {});
     generation.current++;
-    activate(null);
-    broadcast();
+    switchProfile(null);
     location.replace(end ? "#games" : "#arena");
     location.reload();
   }
@@ -207,6 +202,7 @@ export default function Arena() {
               },
             }}
             onChallengeEvent={(event) => {
+              publish(event, "rival-arena");
               if (
                 event.type === "progress" &&
                 performance.now() - lastProgress.current > 500

@@ -1,10 +1,12 @@
+import { publish } from "./gameEvents";
 import { WireField } from "../WireField";
 import { useState, useRef, useEffect } from "react";
 import { io } from "socket.io-client";
 import { QRCodeSVG } from "qrcode.react";
 import { Copy, Trophy, Volume2, VolumeX } from "lucide-react";
 import { Avatar, names, colors } from "./Avatar";
-import { activate, guest, request, type Guest } from "./guest";
+import { switchProfile } from "../client";
+import { guest, request, type Guest } from "./guest";
 import { titles } from "./arcadeRules";
 import type { Config, GameId } from "./lifecycle";
 import { officialRules, type OfficialConfig } from "./competition";
@@ -711,6 +713,7 @@ export default function Cup({ route }: { route: string }) {
                 ),
             }}
             onChallengeEvent={(event) => {
+              publish(event, e.demo ? "exhibition" : "championship");
               if (
                 event.type === "progress" &&
                 performance.now() - progress.current > 500
@@ -729,6 +732,7 @@ export default function Cup({ route }: { route: string }) {
             config={config}
             rules={rules}
             channel="cup"
+            exhibition={e.demo}
             code={key}
             complete={complete}
           />
@@ -791,7 +795,11 @@ export default function Cup({ route }: { route: string }) {
       <WireField />
       <div className="cup-wrap">
         <div className="cup-bar">
-          <a href="#games">← Arcade</a>
+          {mode === "#championship" ? (
+            <a href="#home">← Home</a>
+          ) : (
+            <a href="#games">← Arcade</a>
+          )}
           <b>CLOUD9　/　CLOUDRUSH</b>
           <button
             aria-label={mute ? "Enable sound" : "Mute"}
@@ -849,7 +857,7 @@ export default function Cup({ route }: { route: string }) {
                         avatar: Number(d.get("avatar")),
                         color: Number(d.get("color")),
                       }).then((data) => {
-                        activate(data.player);
+                        switchProfile(data.player);
                         identify(data.player);
                         reveal(data.recovery);
                       }),

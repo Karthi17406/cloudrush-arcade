@@ -1,6 +1,8 @@
 import { solo } from "./client";
 import { Launcher, type SoloGame } from "./Launcher";
 import { beginCasual, type Casual } from "./platform/casual";
+import { cue } from "./audio";
+import { endlessBest } from "./platform/casual";
 import { reactionWindow } from "./platform/arcadeRules";
 import { adapters } from "./platform/adapters";
 import { RunSummary } from "./platform/Results";
@@ -8,7 +10,16 @@ import { lazy, Suspense } from "react";
 import { GamePicker } from "./GamePicker";
 import { backgroundPaused, WireField } from "./WireField";
 import { useEffect, useRef, useState } from "react";
-import { Award, Crosshair, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import {
+  ArrowLeft,
+  Ellipsis,
+  Award,
+  Crosshair,
+  Pause,
+  Play,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 
 import { guest } from "./platform/guest";
 const Cup = lazy(() => import("./platform/Cup"));
@@ -52,7 +63,18 @@ function MenuMusic() {
   );
 }
 
-function Signal({ unlock, quick }: { unlock: () => void; quick: boolean }) {
+function Signal({
+  unlock,
+  quick,
+  direct,
+}: {
+  direct: boolean;
+  unlock: () => void;
+  quick: boolean;
+}) {
+  const [timeLeft, setTimeLeft] = useState(0);
+  const best = useRef(0);
+  const grid = useRef<HTMLDivElement>(null);
   const [hits, score] = useState(0);
   const [target, move] = useState(4);
   const [remaining, tick] = useState(15);
@@ -70,14 +92,16 @@ function Signal({ unlock, quick }: { unlock: () => void; quick: boolean }) {
     const now = performance.now(),
       limit = infinite ? reactionWindow(0) : 15000;
     state.current = { start: now, end: now + limit, hits: 0, misses: 0 };
+    best.current = endlessBest("signal-rush");
     score(0);
     move(4);
     survival(infinite);
+    setTimeLeft(limit);
     tick(limit / 1000);
     start(now + limit);
   }
   useEffect(() => {
-    if (quick) begin(false);
+    if (quick) begin(direct);
   }, []);
   function sample(now: number) {
     const s = state.current;
@@ -88,12 +112,24 @@ function Signal({ unlock, quick }: { unlock: () => void; quick: boolean }) {
     );
   }
   function finish(now: number) {
+    if (endless && run.current?.phase === "running") cue("rumble");
     run.current?.finish(sample(now), endless ? "eliminated" : "deadline");
     tick(0);
   }
   useEffect(() => () => run.current?.dispose(), []);
   useEffect(() => {
     if (!end || !remaining) return;
+    function key(e: KeyboardEvent) {
+      if (
+        !e.repeat &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        /^[1-9]$/.test(e.key)
+      )
+        grid.current?.querySelectorAll("button")[Number(e.key) - 1]?.click();
+    }
+    if (endless) window.addEventListener("keydown", key);
     const timer = setInterval(
       () => {
         const now = performance.now(),
@@ -103,11 +139,15 @@ function Signal({ unlock, quick }: { unlock: () => void; quick: boolean }) {
           return;
         }
         run.current?.advance(sample(now));
+        if (endless) setTimeLeft(left);
         tick(endless ? Math.ceil(left / 100) / 10 : Math.ceil(left / 1000));
       },
       endless ? 40 : 100,
     );
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("keydown", key);
+    };
   }, [end, endless, !!remaining]);
   return (
     <>
@@ -126,7 +166,17 @@ function Signal({ unlock, quick }: { unlock: () => void; quick: boolean }) {
           <p>
             {remaining}s　 /　 {hits} {hits === 1 ? "hit" : "hits"}
           </p>
-          <div className="signals">
+          {endless && (
+            <div className="signal-pace">
+              Best {best.current} · Tap or press 1–9
+              <progress
+                aria-label="Reaction time left"
+                max={reactionWindow(hits)}
+                value={timeLeft}
+              />
+            </div>
+          )}
+          <div className="signals" ref={grid}>
             {Array.from({ length: 9 }, (_, i) => (
               <button
                 key={i}
@@ -145,16 +195,29 @@ function Signal({ unlock, quick }: { unlock: () => void; quick: boolean }) {
                   s.hits++;
                   if (endless) {
                     s.end = now + reactionWindow(s.hits);
+                    setTimeLeft(reactionWindow(s.hits));
                     start(s.end);
-                    tick(reactionWindow(s.hits) / 1000);
+                    tick(Math.ceil(reactionWindow(s.hits) / 100) / 10);
+                    cue(s.hits % 10 === 0 ? "take" : "tick");
                   }
                   run.current.advance(sample(now));
-                  if (hits === 8) unlock();
+                  if (s.hits === 9) unlock();
                   score((h) => h + 1);
-                  move((target + 1 + Math.floor(Math.random() * 8)) % 9);
+                  const choices = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(
+                    (n) =>
+                      n !== i &&
+                      (!endless ||
+                        reactionWindow(s.hits) > 550 ||
+                        Math.hypot(
+                          (n % 3) - (i % 3),
+                          Math.floor(n / 3) - Math.floor(i / 3),
+                        ) <= 2),
+                  );
+                  move(choices[Math.floor(Math.random() * choices.length)]);
                 }}
               >
                 {i === target && <Crosshair />}
+                {endless && <span>{i + 1}</span>}
               </button>
             ))}
           </div>
@@ -164,7 +227,7 @@ function Signal({ unlock, quick }: { unlock: () => void; quick: boolean }) {
           <p>
             {end
               ? endless
-                ? hits + " hits · Signal lost"
+                ? hits + (hits === 1 ? " hit" : " hits") + " · Signal lost"
                 : hits + (hits === 1 ? " hit" : " hits") + " in 15 seconds"
               : "Tap 9 glowing targets in 15 seconds to earn the Cloud9 fan badge. Keep going for a higher score."}
           </p>
@@ -188,6 +251,7 @@ function Signal({ unlock, quick }: { unlock: () => void; quick: boolean }) {
 }
 
 export function Arcade({ launch }: { launch: () => void }) {
+  const direct = useRef(false);
   const quick = useRef<SoloGame | null>(null);
   const [cup, route] = useState(location.hash);
   const inCup = /^#(championship|organizer|spectator)(\/|$)/.test(cup);
@@ -266,7 +330,9 @@ export function Arcade({ launch }: { launch: () => void }) {
     return (
       <Suspense fallback={<div className="cf">Loading Cloudfall…</div>}>
         <Cloudfall
-          quick={quick.current === "cloudfall"}
+          quick={
+            quick.current === "cloudfall" && (direct.current ? "endless" : true)
+          }
           back={() => {
             location.hash = "games";
           }}
@@ -305,6 +371,7 @@ export function Arcade({ launch }: { launch: () => void }) {
         <Launcher
           controls={controls}
           play={(game) => {
+            direct.current = false;
             if (game === "skybound") {
               launch();
               solo();
@@ -319,49 +386,49 @@ export function Arcade({ launch }: { launch: () => void }) {
         />
       ) : (
         <>
-          <div className="arcade-bar">
-            <div
-              className="arcade-brands"
-              role="img"
-              aria-label="Cloud9 × JetBrains"
-            >
-              <span className="cloud9-mark" />
-              <span aria-hidden>×</span>
-              <span className="jetbrains-mark" />
-            </div>
-            <div className="fan-links" role="navigation" aria-label="Arcade">
-              <a href="#home">Home</a>
-              <a
-                href="https://cloud9.gg/"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Cloud9 ↗
-              </a>
-            </div>
-            {!playing && (
-              <div className="arcade-actions">
-                <button
-                  className="cup-open"
-                  onClick={() => (location.hash = "championship")}
-                >
-                  Cloud9 Championship
-                </button>
-                <button
-                  className="arena-open"
-                  onClick={() => (location.hash = "arena")}
-                >
-                  {guest && <span>{guest.name} · </span>}
-                  {guest ? "Arena" : "Enter the Arena"}
-                </button>
-              </div>
-            )}
+          <div role="navigation" className="game-strip" aria-label="Arcade">
+            <a href="#home" aria-label="Home" title="Home">
+              <ArrowLeft />
+            </a>
+            <strong>Endless Arcade</strong>
             {controls}
+            {!playing && (
+              <>
+                <button
+                  className="motion"
+                  popoverTarget="arcade-links"
+                  aria-label="More navigation"
+                >
+                  <Ellipsis />
+                </button>
+                <div popover="auto" id="arcade-links">
+                  <button onClick={() => (location.hash = "championship")}>
+                    Cloud9 Championship
+                  </button>
+                  <button onClick={() => (location.hash = "arena")}>
+                    {guest ? "Arena" : "Enter the Arena"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
           <div className="arcade-content">
             <div className="arcade-games" id="games" ref={games}>
               {!playing ? (
                 <GamePicker
+                  startEndless={(game) => {
+                    if (game === "skybound") {
+                      launch();
+                      solo(false, true);
+                      return;
+                    }
+                    direct.current = true;
+                    quick.current = game;
+                    if (game === "signal-rush") {
+                      setPlaying(true);
+                      games.current?.scrollIntoView();
+                    } else location.hash = game;
+                  }}
                   fall={() => {
                     location.hash = "cloudfall";
                   }}
@@ -377,6 +444,7 @@ export function Arcade({ launch }: { launch: () => void }) {
               ) : (
                 <>
                   <Signal
+                    direct={direct.current}
                     quick={quick.current === "signal-rush"}
                     unlock={() => {
                       earn(true);

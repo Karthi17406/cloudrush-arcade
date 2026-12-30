@@ -1,10 +1,15 @@
 import { WireField } from "../WireField";
-import { beginCasual, track, type Casual } from "../platform/casual";
+import {
+  beginCasual,
+  endlessBest,
+  casualPlayerId,
+  track,
+  type Casual,
+} from "../platform/casual";
 import { adapters } from "../platform/adapters";
 import { RunSummary } from "../platform/Results";
-import { guest as identity } from "../platform/guest";
 import type { Config } from "../platform/lifecycle";
-import { records } from "../platform/guest";
+import { guest as profileGuest, records } from "../platform/guest";
 import { useEffect, useRef, useState } from "react";
 import {
   Flag,
@@ -31,6 +36,7 @@ import {
   rotation,
   type Mode,
   type Run,
+  REPLAY_LIMIT,
 } from "./engine";
 import type { Listener } from "../platform/lifecycle";
 import {
@@ -69,6 +75,7 @@ function controller() {
     origin: 0,
     pauseAt: 0,
     finishAt: 0,
+    personalBest: 0,
     inputs: [] as number[],
     name: "",
     sound: effects(),
@@ -129,7 +136,7 @@ function Scores() {
   );
 }
 type Props = {
-  quick?: boolean;
+  quick?: boolean | "endless";
   back: () => void;
   playerId?: string;
   competition?: {
@@ -188,6 +195,10 @@ export default function Cloudfall({
     c.sound.unlock();
     const guest = name.trim() || "Guest";
     c.name = guest;
+    c.personalBest = Math.max(
+      best(guest, mode),
+      mode === "endless" ? endlessBest("cloudfall") : 0,
+    );
     if (!competition && name.trim()) {
       set({ name: guest });
       records().setItem("name", guest);
@@ -205,7 +216,7 @@ export default function Cloudfall({
         initializeChallenge(
           competition?.config ??
             challengeConfig({
-              playerId: playerId ?? identity?.id,
+              playerId: playerId ?? casualPlayerId(),
               sessionId: attemptId(),
               attemptId: attemptId(),
             }),
@@ -301,7 +312,7 @@ export default function Cloudfall({
             : "retired",
       );
       const key = profile(c.name, s.mode),
-        record = s.score > best(c.name, s.mode);
+        record = s.score > c.personalBest;
       if (record) records().setItem(key, String(s.score));
       const achievements = [
         s.highest >= 3 && "Cloud Burst",
@@ -320,6 +331,10 @@ export default function Cloudfall({
         JSON.stringify([...new Set([...prior, ...achievements])]),
       );
       if (s.mode === "practice") return;
+      if (c.inputs.length > REPLAY_LIMIT) {
+        place("Replay too long for leaderboard");
+        return;
+      }
       const upload = (c.upload = new AbortController());
       const params = new URLSearchParams({
         mode: s.mode,
@@ -426,7 +441,9 @@ export default function Cloudfall({
                 );
           if (c.challenge) c.challenge.advance(turn);
           else {
-            if (s.mode === "endless") c.inputs.push(turn);
+            // Retain one overflow marker so a truncated replay is never submitted.
+            if (s.mode === "endless" && c.inputs.length <= REPLAY_LIMIT)
+              c.inputs.push(turn);
             step(s, turn);
           }
         }
@@ -491,7 +508,7 @@ export default function Cloudfall({
     };
   }, [c]);
   useEffect(() => {
-    if (quick) begin("challenge");
+    if (quick) begin(quick === "endless" ? "endless" : "challenge");
   }, []);
   const s = c.run,
     practice = s.mode === "practice",
@@ -599,6 +616,10 @@ export default function Cloudfall({
           <input
             type="text"
             aria-label="Nickname"
+            readOnly={!!profileGuest}
+            title={
+              profileGuest ? "Edit your nickname in Fan Passport" : undefined
+            }
             placeholder="Guest nickname"
             maxLength={14}
             value={name}
@@ -645,7 +666,7 @@ export default function Cloudfall({
                 "Provisional"
               ) : (
                 <>
-                  Best<strong>{Math.max(s.score, best(c.name, s.mode))}</strong>
+                  Best<strong>{Math.max(s.score, c.personalBest)}</strong>
                 </>
               )}
             </div>
@@ -742,7 +763,6 @@ export default function Cloudfall({
                     " legacy AP"}
               </div>
               <div className="cf-stats">
-                <span>Best {best(c.name, s.mode)}</span>
                 <span>{s.cleared} cleared</span>
                 <span>{s.highest}× combo</span>
                 <span>{s.rings} rings</span>

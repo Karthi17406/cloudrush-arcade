@@ -101,3 +101,60 @@
     }
   }
 }
+
+.picker .arcade-history {
+  margin: 0 auto 24px;
+  max-width: 680px;
+  color: #d7eeff;
+  font:
+    800 15px/1.5 Nunito,
+    sans-serif;
+}
+.picker .arcade-history summary {
+  color: #86e4ff;
+  cursor: pointer;
+  padding: 10px;
+}
+.picker .arcade-history[open] {
+  border: 1px solid #539bc477;
+  border-radius: 14px;
+  padding: 12px 22px;
+  background: #041228ed;
+  text-align: left;
+}
+.picker .arcade-history p {
+  margin: 4px 0 14px;
+  font: inherit;
+  color: #a1c8e2;
+}
+.run-recap {
+  text-align: center;
+  padding: 12px;
+  color: #e5f7ff;
+  background: #02132aca;
+  border: 1px solid #4481b966;
+  border-radius: 12px;
+  font:
+    800 15px/1.5 Nunito,
+    sans-serif;
+}
+.run-record {
+  display: inline-block;
+  color: #ffdb78;
+  margin-inline: 5px;
+  font: 800 18px "Barlow Condensed";
+  text-transform: uppercase;
+}
+#root .run-recap .run-back {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  color: #9ce8ff;
+  padding: 8px;
+  margin: auto;
+  font: inherit;
+}
+.arcade-summary h2 {
+  font-size: clamp(32px, 9vw, 56px);
+  overflow-wrap: anywhere;
+}

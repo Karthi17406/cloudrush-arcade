@@ -1,7 +1,7 @@
-import { beginCasual, type Casual } from "./platform/casual";
+import { endlessBest, beginCasual, type Casual } from "./platform/casual";
 import { adapters } from "./platform/adapters";
 import { stormLine } from "./platform/arcadeRules";
-import { records } from "./platform/guest";
+import { records, activate, changes, type Guest } from "./platform/guest";
 import { rockfall } from "./rockfall";
 import { create } from "zustand";
 import { io } from "socket.io-client";
@@ -35,6 +35,12 @@ export const useUI = create(() => ({
 }));
 export const set = useUI.setState,
   get = useUI.getState;
+// A profile created in either event flow must also update already-loaded games.
+export function switchProfile(profile: Guest | null) {
+  activate(profile);
+  set({ name: profile?.name ?? localStorage.getItem("name") ?? "Scout" });
+  changes.postMessage("changed");
+}
 export const sim = {
   players: [player()],
   taken: [] as number[],
@@ -47,6 +53,7 @@ export const sim = {
 };
 let run: Casual | undefined;
 export const ascent = {
+  best: 0,
   summits: 0,
   elapsed: 0,
   bank: 0,
@@ -58,6 +65,7 @@ function resetRun() {
   run?.dispose();
   run = undefined;
   Object.assign(ascent, {
+    best: endlessBest("skybound"),
     summits: 0,
     elapsed: 0,
     bank: 0,
@@ -344,6 +352,7 @@ export function frame() {
       mode === "practice" ? sim.t % 60 : sim.t,
       sim.taken,
       sim.stream,
+      mode === "endless",
     );
     if (mode === "endless" && me.finish) {
       ascent.bank += score(me);
@@ -392,10 +401,8 @@ export function frame() {
         return;
       }
       if (mode === "practice") {
-        if (me.out) {
-          page("");
-          set({ mode: "practiceOver", t: sim.t });
-        } else solo();
+        page("");
+        set({ mode: "practiceOver", t: sim.t });
         return;
       }
       record();

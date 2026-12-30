@@ -1,6 +1,8 @@
-import { RecordLine, useStats } from "./platform/Results";
-import { Award, Clock3, User, Users, Play, Crosshair } from "lucide-react";
-import summit from "../shots/after-menu.jpg";
+import type { GameId } from "./platform/lifecycle";
+import { RecordHistory, useStats } from "./platform/Results";
+import { SlidersHorizontal, Play, Crosshair } from "lucide-react";
+import summit from "../shots/after-climb.jpg";
+import { titles } from "./platform/arcadeRules";
 import "./picker.css";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -146,204 +148,97 @@ export function SignalArt() {
 }
 
 export function GamePicker({
+  startEndless,
   fall,
   launch,
   signal,
   earned,
   paused,
 }: {
+  startEndless: (game: GameId) => void;
   fall: () => void;
   launch: () => void;
   signal: () => void;
   earned: boolean;
   paused: boolean;
 }) {
-  const { data } = useStats();
+  const { data, failed } = useStats();
+  const games: [GameId, string, string, string, () => void][] = [
+    ["skybound", "alpine", summit, "Climb ahead of the storm", launch],
+    [
+      "signal-rush",
+      "signal",
+      "",
+      earned ? "Cloud9 fan badge earned" : "Tap the glowing tile",
+      signal,
+    ],
+    [
+      "cloudfall",
+      "fall",
+      "/cloudfall.jpg",
+      "Rotate the tower and drop through gaps",
+      fall,
+    ],
+    [
+      "cloudpulse",
+      "pulse",
+      "/cloudpulse.jpg",
+      "Hold to rise, release to dive",
+      () => {
+        location.hash = "cloudpulse";
+      },
+    ],
+    [
+      "cloudslice",
+      "slice",
+      "/cloudslice.jpg",
+      "Flip through fruit and avoid spikes",
+      () => {
+        location.hash = "cloudslice";
+      },
+    ],
+  ];
   return (
     <div className="picker" data-paused={paused}>
-      <div className="picker-kicker">
-        Cloud9 × JetBrains <span>Five games</span>
-      </div>
-      <h2>Endless Arcade</h2>
-      <div className="record-caption">
-        Personal bests by mode · Casual scores are unverified
-      </div>
       <div className="game-deck">
-        {[true, false].map((sky) => {
-          const title = sky ? "Skybound" : "Signal Rush";
+        {games.map(([id, theme, art, hint, menu]) => {
+          const title = titles[id];
+          const best = data?.records.find(
+            (r) => r.game === id && r.mode === "endless-arcade",
+          )?.best;
           return (
-            <div
-              key={title}
-              className={
-                sky ? "game-tile alpine-tile" : "game-tile signal-tile"
-              }
-            >
-              <div className="game-preview">
-                {sky ? (
-                  <img
-                    src={summit}
-                    width="1280"
-                    height="720"
-                    alt="Skybound menu with three climbers in the Emerald Peaks"
-                  />
-                ) : (
-                  <SignalArt />
-                )}
+            <div className={"game-tile " + theme + "-tile"} key={id}>
+              <div className="game-preview" aria-hidden="true">
+                {art ? <img src={art} alt="" /> : <SignalArt />}
               </div>
               <div className="game-info">
                 <h3>{title}</h3>
-                <div className="game-subtitle">
-                  {sky
-                    ? "60 Seconds to Summit"
-                    : "15 Seconds. Instant Reflexes."}
-                </div>
-                <p>
-                  {sky
-                    ? "Race to the summit or outrun the rising storm on successive climbs."
-                    : "Chase the fan badge or survive increasingly fast signals."}
-                </p>
-                <p>
-                  {sky
-                    ? "Arrows / WASD to climb · Space to jump"
-                    : "Tap the glowing tile before time runs out"}
-                </p>
-                <RecordLine
-                  data={data}
-                  game={sky ? "skybound" : "signal-rush"}
-                />
-                <div className="game-tags">
-                  <span>
-                    <User /> Solo
-                  </span>
-                  {sky && (
-                    <span>
-                      <Users /> Team
-                    </span>
-                  )}
-                  <span>
-                    <Clock3 /> {sky ? 60 : 15} Seconds
-                  </span>
-                  {!sky && (
-                    <span>
-                      <Award /> Cloud9 fan badge{earned ? " earned" : ""}
-                    </span>
-                  )}
-                </div>
-                <button
-                  className="launch-game"
-                  onClick={sky ? launch : signal}
-                  aria-label={`Play now — ${title}`}
-                >
-                  <Play size={18} fill="currentColor" />
-                  Play now
-                </button>
+                <span>{hint}</span>
               </div>
+              <div className="game-best">
+                Best <b>{best?.toLocaleString() ?? "—"}</b>
+              </div>
+              <button
+                className="launch-game"
+                aria-label={"Start endless — " + title}
+                onClick={() => startEndless(id)}
+              >
+                <Play size={16} fill="currentColor" />
+                Play
+              </button>
+              <button
+                className="game-options"
+                aria-label={"Play now — " + title}
+                title={"Open " + title + " menu"}
+                onClick={menu}
+              >
+                <SlidersHorizontal size={19} />
+              </button>
             </div>
           );
         })}
-        <div className="game-tile fall-tile">
-          <div className="game-preview">
-            <img
-              src="/cloudfall.jpg"
-              alt="Glowing orb above the Cloudfall energy tower"
-            />
-          </div>
-          <div className="game-info">
-            <h3>Cloudfall</h3>
-            <div className="game-subtitle">60 Seconds to Core</div>
-            <p>Spin the tower. Chain drops. Break through to the core.</p>
-            <p>Drag or use A / D to rotate</p>
-            <RecordLine data={data} game="cloudfall" />
-            <div className="game-tags">
-              <span>
-                <User /> Solo
-              </span>
-              <span>
-                <Clock3 /> 60 Seconds
-              </span>
-              <span>
-                <Award /> Ranked
-              </span>
-            </div>
-            <button
-              className="launch-game"
-              onClick={fall}
-              aria-label="Play now — Cloudfall"
-            >
-              <Play size={18} fill="currentColor" />
-              Play now
-            </button>
-          </div>
-        </div>
-        <div className="game-tile pulse-tile">
-          <div className="game-preview">
-            <img
-              src="/cloudpulse.jpg"
-              alt="A wave ship zigzags between luminous canyon walls"
-            />
-          </div>
-          <div className="game-info">
-            <h3>CloudPulse</h3>
-            <div className="game-subtitle">Endless Wave</div>
-            <p>Ride the signal. Thread precision gates. Survive the rift.</p>
-            <p>Hold Space or touch to rise · Release to dive</p>
-            <RecordLine data={data} game="cloudpulse" />
-            <div className="game-tags">
-              <span>
-                <User /> Solo
-              </span>
-              <span>∞ Endless</span>
-              <span>
-                <Award /> Ranked
-              </span>
-            </div>
-            <button
-              className="launch-game"
-              onClick={() => {
-                location.hash = "cloudpulse";
-              }}
-              aria-label="Play now — CloudPulse"
-            >
-              <Play size={18} fill="currentColor" />
-              Play now
-            </button>
-          </div>
-        </div>
-        <div className="game-tile slice-tile">
-          <div className="game-preview">
-            <img
-              src="/cloudslice.jpg"
-              alt="Cloud Blade flipping over fruit in the sky"
-            />
-          </div>
-          <div className="game-info">
-            <h3>CloudSlice</h3>
-            <div className="game-subtitle">Slice, Flip &amp; Survive</div>
-            <p>Flip over traps, slice fruit and unleash Cloud Rush.</p>
-            <p>Tap or press Space to flip · Three impulses per flight</p>
-            <RecordLine data={data} game="cloudslice" />
-            <div className="game-tags">
-              <span>
-                <User /> Solo
-              </span>
-              <span>∞ Survival</span>
-              <span>
-                <Award /> Ranked
-              </span>
-            </div>
-            <button
-              className="launch-game"
-              onClick={() => {
-                location.hash = "cloudslice";
-              }}
-              aria-label="Play now — CloudSlice"
-            >
-              <Play size={18} fill="currentColor" />
-              Play now
-            </button>
-          </div>
-        </div>
       </div>
+      <RecordHistory data={data} failed={failed} />
     </div>
   );
 }
