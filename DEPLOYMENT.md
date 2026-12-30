@@ -12,7 +12,7 @@
 | Persistence | SQLite stores profiles, session digests, brackets, codes, logs, streams, replays and results. The guest cookie is HttpOnly, SameSite Strict, scoped to `/arena` and Secure on public hosts. Save the personal recovery secret privately. A guest created through the link flow can save their private recovery code in Fan Passport in that tab. The invitation code grants no host rights. Booth history remains local to the browser. Skybound real-time room state is in memory. |
 | Lifecycle | Each confirmed creation opens a fresh private room. A previous waiting seat is released and a started tournament keeps its roster. Joining a valid invitation releases the previous private waiting seat in the same transaction and transfers hosting to the next remaining player when needed. Invalid or full targets leave it intact. New links carry 128 random bits, encoded as 32 hexadecimal characters and checked for collisions. The host confirms creation. The landing page issues no room creation request. An authenticated member can return to an existing seat. Private links are valid only while the room exists and accepts registrations. Organizer-managed events retain their separate rotation policy. |
 | Cleanup | Every 30 seconds the server checks for private waiting rooms idle for 30 minutes. A host heartbeat or lobby action counts as activity. After 24 hours without activity an unfinished private competition closes and its outstanding streams are cleared. Completed events, logs and replays remain for history. Keyed organizer events and exhibitions keep their original lifecycle. |
-| Failure handling | Reloading restores the seat. An offline participant must reconnect and reconfirm readiness. Missing inputs at the deadline or a server restart during a live game trigger review. Use Incident controls to void and replay the round or cancel. Schedule maintenance outside competitions. |
+| Failure handling | Reloading restores the seat. An offline participant must reconnect and reconfirm readiness. Fixed tournaments continue automatically from saved inputs and deadlines. A missed submission forfeits the turn. Simultaneous rooms require review after a missed deadline or restart during play. Use Incident controls to void and replay the round or cancel. Schedule maintenance outside competitions. |
 
 ## Deploy on Render after approval
 
@@ -32,6 +32,7 @@
 | PORT, RENDER_EXTERNAL_URL | Leave platform defaults intact. |
 | PUBLIC_ORIGIN | Leave unset for the assigned Render URL. Set the exact HTTPS frontend origin for a custom domain, e.g. `https://play.example.com`. No path, query or wildcard. |
 | VITE_FRONTEND_URL | Optional build-time HTTPS origin for invitation links. Leave unset to use the origin that served the page. Use the same canonical website for everyone. |
+| TURN_SECONDS | Optional fixed tournament cap in whole seconds, 5–60. Defaults to 60. Signal Rush retains its shorter 15-second limit. Endless Arcade is unaffected. |
 | VITE_BACKEND_URL | Leave unset for combined hosting. |
 
 4. After release approval, create the service. Check the logs and request `https://<service>.onrender.com/healthz` for HTTP 200 and `ok`. Open `https://<service>.onrender.com/#championship/online`. Share a link generated on that public page. Render handles [TLS](https://render.com/docs/tls) and [WebSocket upgrades](https://render.com/docs/websocket). Any additional proxy must preserve the host, set the trusted forwarded scheme, forward polling and WebSocket upgrades on `/socket.io/`, and avoid caching authenticated responses.
@@ -47,7 +48,7 @@ Run from the repository root with Node, npm, Chrome and OpenSSL. The browser scr
 
 | Command | Local result |
 | --- | --- |
-| `npm test` | 141 passed in 14 files. Includes simulation with 16 simultaneous guest sessions, authorization, joining, expiry, scoring and persistent recovery. |
+| `npm test` | 142 passed in 14 files. Includes simulation with 16 simultaneous guest sessions, authorization, joining, expiry, scoring and persistent recovery. |
 | `npm run build` | Passed with large bundle and dependency directive warnings. |
 | `node invitation-check.mjs` | Local Chrome tested direct and pasted links, invalid URLs, duplicate names, host handoff, expired, full and started rooms. |
 | `node deployment-check.mjs`, `node tls-check.mjs` | Independent local origins, accepted and blocked CORS, invitation joining, reload, Socket.IO frames, loopback TLS, secure cookie and readiness passed. One local proxy run logged a connection reset on browser shutdown after checks passed. The repeat passed cleanly. |

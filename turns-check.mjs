@@ -1,0 +1,133 @@
+import { chromium } from "playwright";
+import { startServer } from "./check-server.mjs";
+import assert from "node:assert/strict";
+process.env.TURN_SECONDS = "5";
+const size = Number(process.argv[2] || 2);
+const server = await startServer(),
+  browser = await chromium.launch({
+    channel: "chrome",
+    args: [
+      "--enable-unsafe-swiftshader",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+    ],
+  });
+const pages = [],
+  errors = [];
+const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
+try {
+  let link;
+  for (let i = 0; i < size; i++) {
+    const p = await browser.newPage({
+      viewport:
+        i === 1 ? { width: 390, height: 844 } : { width: 1000, height: 780 },
+    });
+    pages.push(p);
+    p.setDefaultTimeout(16000);
+    p.on("pageerror", (e) => {
+      console.log("error", i, e.message);
+      errors.push(e.message);
+    });
+    p.on("response", (r) => {
+      if (r.status() >= 400) {
+        console.log(i, r.url(), r.status());
+        errors.push(r.url());
+      }
+    });
+    await p.goto(link || server.url + "/#championship/online");
+    if (!i) {
+      await click(p, "Create Invitation Link");
+      await click(p, "Fixed Tournament");
+      await click(p, String(size));
+    }
+    await p.getByLabel("Nickname").fill("Player" + i);
+    await click(p, i ? "Join Room" : "Create Room");
+    if (!i) link = await p.getByLabel("Invitation link").inputValue();
+    await click(p, "Ready");
+  }
+  await click(pages[0], "Start Championship");
+  const order = [];
+  for (let n = 1; n <= 32; n++) {
+    await pages[0]
+      .locator('[data-turn="' + n + '"],.turn-results')
+      .first()
+      .waitFor({ timeout: 23000 });
+    if (await pages[0].locator(".turn-results").count()) break;
+    await Promise.all(
+      pages.map((p) => p.locator(".turn-view,.turn-player").first().waitFor()),
+    );
+    const active = (
+      await Promise.all(pages.map((p) => p.locator(".turn-player").count()))
+    ).flatMap((x, i) => (x ? [i] : []));
+    assert.equal(active.length, 1);
+    const i = active[0],
+      p = pages[i],
+      watcher = pages[(i + 1) % size];
+    order.push(i);
+    const game = await p.locator(".heat-play").getAttribute("data-game");
+    console.log(n, i, game);
+    if (n === 2) {
+      await p.reload();
+      await p.locator('.turn-player[data-turn="2"]').waitFor();
+    }
+    await p.locator('[data-state="run"]').waitFor();
+    if (game === "signal-rush") {
+      for (let j = 0; j < Math.min(5, i + 1); j++) {
+        const tile = p.locator(
+          '[data-slot="' + j + '"] button[aria-label="Hit signal"]',
+        );
+        await tile.waitFor({ timeout: 1800 }).catch(() => {});
+        await p.waitForTimeout(160 + 30 * i);
+        await tile.click({ timeout: 500 }).catch(() => {});
+      }
+    } else {
+      if (i % 2 === 0) await p.keyboard.press("Space");
+      if (i % 2) await p.keyboard.down("ArrowRight");
+      await p.keyboard.down("ArrowUp");
+      await p.waitForTimeout(280 + 120 * i);
+      await p.keyboard.up("ArrowUp");
+      await p.keyboard.up("ArrowRight");
+    }
+    assert.equal(
+      await watcher
+        .locator(".turn-stage[inert] .heat-play")
+        .getAttribute("data-game"),
+      game,
+    );
+    if (n === 1) {
+      await watcher.reload();
+      await watcher.locator(".turn-view .heat-play").waitFor();
+    }
+    if (n === 1) await watcher.waitForTimeout(350);
+    if (n === 1 || game === "cloudslice" || n === 3)
+      await watcher.screenshot({ path: "test-results/turns-" + size + ".png" });
+    await watcher.locator('[data-phase="replay"]').waitFor();
+    const score = await watcher.locator(".arena-live strong").innerText();
+    assert.equal(await p.locator(".arena-live strong").innerText(), score);
+    console.log("result", score);
+    await pages[0]
+      .locator(".turn-view,.turn-player")
+      .first()
+      .waitFor({ state: "detached" });
+  }
+  for (const p of pages) await p.locator(".turn-results").waitFor();
+  if (size === 2) assert.deepEqual(order.slice(0, 6), [0, 0, 0, 1, 1, 1]);
+  assert.ok(order.length >= (size === 2 ? 6 : size * 2 - 2));
+  assert.equal(
+    new Set(
+      await Promise.all(
+        pages.map((p) => p.locator(".turn-results h1").innerText()),
+      ),
+    ).size,
+    1,
+  );
+  await pages[0].waitForTimeout(1000);
+  await pages[0].screenshot({ path: "test-results/podium-" + size + ".png" });
+  await click(pages[0], "Play Again");
+  await Promise.all(pages.map((p) => p.locator(".private-room").waitFor()));
+  assert.deepEqual(errors, []);
+  console.log("passed", size, order);
+} finally {
+  await browser.close();
+  await server.close();
+}

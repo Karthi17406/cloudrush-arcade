@@ -1,3 +1,7 @@
+import {
+  createRun as createFall,
+  step as fallStep,
+} from "../cloudfall/engine.ts";
 import { newWave, advance } from "../pulse/wave.ts";
 import { createRun, step as flip } from "../slice/engine.ts";
 import { physics, player, step, score, rocks, type Input } from "../game.ts";
@@ -51,6 +55,8 @@ function decodeMove(value: number): Input {
   };
 }
 export function legalSample(game: GameId, value: number) {
+  if (game === "cloudfall")
+    return Number.isInteger(value) && Math.abs(value) <= 127;
   return (
     Number.isInteger(value) &&
     value >= 0 &&
@@ -61,6 +67,7 @@ export function legalSample(game: GameId, value: number) {
 let terrain: ReturnType<typeof physics> | undefined;
 export function simulation(config: OfficialConfig) {
   const { game, seed, durationTicks } = config;
+  const fall = game === "cloudfall" ? createFall("challenge", seed) : null;
   const pulse = game === "cloudpulse" ? newWave() : null;
   const slice = game === "cloudslice" ? createRun(seed) : null;
   const sky =
@@ -78,7 +85,10 @@ export function simulation(config: OfficialConfig) {
     if (reason || !legalSample(game, value))
       throw Error("Invalid competition input");
     tick++;
-    if (pulse) {
+    if (fall) {
+      fallStep(fall, value);
+      if (fall.end) reason = fall.end;
+    } else if (pulse) {
       advance(pulse, !!value);
       if (pulse.dead) reason = "crash";
     } else if (slice) {
@@ -100,6 +110,17 @@ export function simulation(config: OfficialConfig) {
     if (!reason && tick === durationTicks) reason = "deadline";
   }
   function snapshot(): Outcome {
+    if (fall)
+      return {
+        score: fall.score,
+        tick,
+        reason,
+        metrics: {
+          decks: fall.cleared,
+          rings: fall.rings,
+          chain: fall.highest,
+        },
+      };
     if (pulse)
       return {
         score: pulse.score,
@@ -135,6 +156,7 @@ export function simulation(config: OfficialConfig) {
     };
   }
   return {
+    fall,
     pulse,
     slice,
     sky,

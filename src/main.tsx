@@ -524,7 +524,7 @@ function Results() {
     </section>
   );
 }
-export function Hud() {
+export function Hud({ limit = 60 }: { limit?: number } = {}) {
   const { id, t, mode } = useUI(),
     p = sim.players.find((p) => p.id === id)!;
   if (!p) return null;
@@ -612,7 +612,7 @@ export function Hud() {
                   )
                 : practice
                   ? 100
-                  : (Math.max(0, 60 - Math.max(0, t)) * 100) / 60) + "%",
+                  : (Math.max(0, limit - Math.max(0, t)) * 100) / limit) + "%",
           }}
         />
         {endless
@@ -623,7 +623,7 @@ export function Hud() {
             "m"
           : practice
             ? "Practice"
-            : Math.ceil(60 - Math.max(t, 0)) + "s"}
+            : Math.ceil(limit - Math.max(t, 0)) + "s"}
       </header>
       {mode === "replay" && (
         <button className="start" onClick={() => solo()}>

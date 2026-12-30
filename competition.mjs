@@ -45,7 +45,7 @@ export function replayVerifier(db, clock, tournament) {
       return;
     const { inputs, at } = body;
     if (!Array.isArray(inputs)) return;
-    if (config.game === "cloudfall") {
+    if (config.game === "cloudfall" && !config.turnBased) {
       if (
         !final ||
         config.seed !== SEED ||
@@ -107,7 +107,7 @@ export function replayVerifier(db, clock, tournament) {
         inputs.length > rate ||
         samples.length > config.durationTicks ||
         age < -100 ||
-        age > 2500 ||
+        age > (config.turnBased ? 15000 : 2500) ||
         inputs.some((v) => !legalSample(config.game, v))
       )
         return;
@@ -137,5 +137,9 @@ export function replayVerifier(db, clock, tournament) {
       data: Buffer.from(JSON.stringify(samples)),
     };
   }
-  return { check, clear };
+  return {
+    check,
+    clear,
+    samples: (id) => JSON.parse(load.get(id)?.samples ?? "[]"),
+  };
 }

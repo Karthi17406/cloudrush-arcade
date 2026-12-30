@@ -1,3 +1,4 @@
+import { normalizedPoints } from "./tournament";
 import { SoundButton } from "../SoundButton";
 import { useMusic } from "../music";
 import {
@@ -33,17 +34,22 @@ type Player = Guest & {
   lot?: number;
 };
 type Result = {
+  reason?: string;
   score: number;
   points: number;
   simulated?: boolean;
   tick: number;
 };
 type Round = {
+  tie?: boolean;
+  sampleOffset?: number;
+  samples?: (number | import("./competition").Tap)[];
   id: string;
   ids: string[];
   ready: string[];
   attempt?: string;
-  config: OfficialConfig & Config;
+  config: OfficialConfig &
+    Config & { scoring: { maximum: number; benchmark: number } };
   start: number;
   reveal: number;
   game: GameId;
@@ -52,6 +58,18 @@ type Round = {
   winners?: string[];
 };
 type EventState = {
+  turn?: {
+    count: number;
+    level: number;
+    active: string;
+    next?: string;
+    field: string[];
+    safe?: string[];
+    eliminated: string[];
+    rows: Round[];
+    game: number;
+    tie: boolean;
+  };
   livePoints?: Record<string, number>;
   format?: Format;
   hostId?: string;
@@ -672,6 +690,12 @@ function OnlineCup({ route }: { route: string }) {
   const [reason, record] = useState(""),
     [origin, start] = useState(0),
     [delay, lag] = useState(0);
+  const [rendered, showScore] = useState({ id: "", score: 0 });
+  const [connection, resetStream] = useState(0);
+  const stream = useRef<{ id: string; inputs: NonNullable<Round["samples"]> }>({
+    id: "",
+    inputs: [],
+  });
   const latest = useRef(0),
     progress = useRef(0),
     activeWheel = useRef("");
@@ -692,11 +716,34 @@ function OnlineCup({ route }: { route: string }) {
     }
     if (!latest.current) warn("");
     latest.current = data.now;
+    const current = data.current;
+    if (current?.samples) {
+      if (current.sampleOffset) {
+        if (
+          stream.current.id !== current.id ||
+          stream.current.inputs.length < current.sampleOffset
+        ) {
+          stream.current = { id: "", inputs: [] };
+          return;
+        }
+        current.samples = stream.current.inputs
+          .slice(0, current.sampleOffset)
+          .concat(current.samples);
+      }
+      stream.current = { id: current.id, inputs: current.samples };
+    }
     setEvent(data);
     disconnect(false);
+    if (data.turn && data.current && ["live", "replay"].includes(data.phase)) {
+      const startTime =
+        (before + performance.now()) / 2 - data.now + data.current.start;
+      const changedTurn = activeWheel.current !== data.current.id;
+      start((old) => (changedTurn ? startTime : old || startTime));
+    }
     if (data.current) {
       const offset = (before + performance.now()) / 2 - data.now;
       if (
+        !data.turn &&
         data.phase === "live" &&
         data.current.attempt &&
         data.now < data.current.start
@@ -707,7 +754,7 @@ function OnlineCup({ route }: { route: string }) {
         lag(Math.min(0, data.current.reveal - 3900 - data.now));
       }
     }
-    if (data.phase !== "live") start(0);
+    if (data.phase !== "live" && data.phase !== "replay") start(0);
   }
   async function act(
     action: string,
@@ -745,7 +792,12 @@ function OnlineCup({ route }: { route: string }) {
       try {
         const data = await request<EventState>(
           spectator ? "display/" + key : "cup/" + key + "/watch",
-          spectator ? undefined : {},
+          spectator
+            ? undefined
+            : {
+                round: stream.current.id,
+                offset: stream.current.inputs.length,
+              },
         );
         if (!disposed) update(data, before);
       } catch (err) {
@@ -831,6 +883,276 @@ function OnlineCup({ route }: { route: string }) {
     } finally {
       wait("");
     }
+  }
+  if (e?.turn) {
+    const t = e.turn,
+      playing = !!(r?.attempt && mine),
+      active = t.active;
+    const nameOf = (pid: string) => e.players.find((p) => p.id === pid)?.name;
+    const label = t.tie
+      ? "Tie-breaker"
+      : e.size === 2
+        ? "Game " + (t.game + 1) + " / 3"
+        : t.field.length === 2
+          ? "Grand Final"
+          : e.size === 4
+            ? "Qualifier"
+            : t.field.length === 8
+              ? "Quarterfinal"
+              : "Semifinal";
+    const bracket =
+      e.size === 2
+        ? "3 games · Combined points"
+        : e.size === 4
+          ? "4 Players → Top 2 → Champion"
+          : "8 Players → Top 4 → Top 2 → Champion";
+    const rows = t.rows;
+    const liveScore = playing
+      ? (r?.results[active]?.score ?? r?.live[active] ?? 0)
+      : rendered.id === r?.id
+        ? rendered.score
+        : 0;
+    const livePoints = normalizedPoints(liveScore, r?.config.scoring);
+    const combined = e.size === 2 && !t.tie;
+    const total = (pid: string) =>
+      rows.reduce(
+        (sum, row) =>
+          sum +
+          ((combined ? row.results[pid]?.points : row.results[pid]?.score) ??
+            0),
+        0,
+      ) + (pid === active ? (combined ? livePoints : liveScore) : 0);
+    const roster = [
+      ...(t.safe ?? []),
+      ...t.field.slice().sort((a, b) => total(b) - total(a)),
+      ...t.eliminated,
+    ];
+    const status = (pid: string) =>
+      pid === e.champion
+        ? "Champion"
+        : t.eliminated.includes(pid)
+          ? "Eliminated"
+          : pid === active
+            ? e.phase === "replay"
+              ? "Completed"
+              : "Playing"
+            : t.safe?.includes(pid)
+              ? "Qualified"
+              : rows.length && rows.every((x) => x.results[pid])
+                ? "Completed"
+                : t.level
+                  ? "Qualified"
+                  : "Waiting";
+    const board = (
+      <div className="turn-list">
+        {roster.map((pid) => (
+          <div key={pid + status(pid)} data-status={status(pid)}>
+            <Face p={e.players.find((p) => p.id === pid)} />
+            <span>{status(pid)}</span>
+            <strong>
+              {t.eliminated.includes(pid) || t.safe?.includes(pid)
+                ? "—"
+                : total(pid)}
+            </strong>
+          </div>
+        ))}
+      </div>
+    );
+    if (r && ["live", "replay"].includes(e.phase) && origin) {
+      const rules = r.config;
+      return (
+        <div
+          className={playing ? "turn-player" : "turn-view"}
+          data-turn={t.count}
+          data-phase={e.phase}
+        >
+          <div className="turn-stage" inert={!playing}>
+            <HeatPlay
+              key={r.id + connection}
+              recover={async () => {
+                const before = performance.now();
+                const state = await request<EventState>(
+                  "cup/" + key + "/watch",
+                  {},
+                );
+                if (
+                  state.current?.id === r.id &&
+                  state.phase === "live" &&
+                  state.now >= latest.current
+                ) {
+                  update(state, before);
+                  resetStream((n) => n + 1);
+                }
+              }}
+              origin={origin}
+              samples={r.samples}
+              onSpectatorScore={(score) =>
+                showScore((old) =>
+                  old.id === r.id && old.score === score
+                    ? old
+                    : { id: r.id, score },
+                )
+              }
+              watching={!playing || e.phase === "replay"}
+              config={{
+                ...rules,
+                sessionId: r.id,
+                attemptId: r.attempt ?? "watch-" + r.id,
+                playerId: active,
+              }}
+              rules={rules}
+              channel="cup"
+              code={key}
+              complete={(body) => act("finish", body)}
+            />
+          </div>
+          {!playing && (
+            <aside className="cup turn-side">
+              <div className="turn-tag">● LIVE · {label}</div>
+              <h2>You're watching {nameOf(active)}</h2>
+              <p>
+                {titles[rules.game]} · {liveScore} pts
+              </p>
+              {t.next && (
+                <strong>
+                  {t.next === id
+                    ? "You're up next!"
+                    : "Up next · " + nameOf(t.next)}
+                </strong>
+              )}
+              <p>{bracket}</p>
+              <div className="turn-tag">
+                {combined ? "Combined points" : "Round scores"}
+              </div>
+              {board}
+              <SoundButton />
+              <a href="#competition">Home</a>
+            </aside>
+          )}
+          <div className="arena-live">
+            {e.phase === "replay" ? (
+              <strong>
+                {r.results[active]?.reason} · {r.results[active]?.score} pts
+              </strong>
+            ) : playing ? (
+              <>
+                {label}
+                <button
+                  onClick={() =>
+                    handle(act("surrender", { attemptId: r.attempt }))
+                  }
+                >
+                  Surrender
+                </button>
+              </>
+            ) : null}
+            {offline && " Reconnecting…"}
+            {error}
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="cup" data-phase={e.phase} data-turn={t.count}>
+        <WireField />
+        <div className="cup-wrap turn-wrap">
+          <div className="cup-bar">
+            <a href="#competition">← Home</a>
+            <b>CloudRush · Championship</b>
+            <SoundButton />
+          </div>
+          {error && <p role="alert">{error}</p>}
+          {e.phase === "podium" && !e.champion ? (
+            <div className="turn-results">
+              <h1>No contest</h1>
+              <p>{e.issue}</p>
+              {e.admin && (
+                <button onClick={() => handle(act("rematch"))}>
+                  Play Again
+                </button>
+              )}{" "}
+              <a href="#games">Return to Arcade</a>
+            </div>
+          ) : e.champion ? (
+            <div className="turn-results">
+              <Trophy className="turn-crown" size={78} />
+              <h1>{nameOf(e.champion)}</h1>
+              <div className="turn-tag">
+                Champion · {t.count} turns · {e.rounds.length} challenges
+              </div>
+              <div className="turn-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Standings</th>
+                      {e.rounds.map((x) => (
+                        <th key={x.id}>
+                          {x.tie ? "Tie · " : ""}
+                          {titles[x.game]}
+                        </th>
+                      ))}
+                      {e.size === 2 && <th>Total</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {e.standing.map((x, i) => (
+                      <tr key={x.id}>
+                        <th>
+                          {i + 1} · {nameOf(x.id)}
+                          <div>{i === 1 ? "Runner-up" : status(x.id)}</div>
+                        </th>
+                        {e.rounds.map((row) => (
+                          <td key={row.id}>
+                            {row.results[x.id]
+                              ? e.size === 2 && !row.tie
+                                ? row.results[x.id].points
+                                : row.results[x.id].score
+                              : "—"}
+                          </td>
+                        ))}
+                        {e.size === 2 && <td>{x.total}</td>}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {e.size === 2 && (
+                <p>
+                  Normalized points
+                  {e.rounds.some((r) => r.tie)
+                    ? " · Tie-break scores shown separately"
+                    : ""}
+                </p>
+              )}
+              {e.admin && (
+                <button
+                  className="primary9"
+                  onClick={() => handle(act("rematch"))}
+                >
+                  Play Again
+                </button>
+              )}{" "}
+              <a href="#games">Return to Arcade</a>
+            </div>
+          ) : (
+            r && (
+              <div className="turn-intro">
+                <Wheel key={r.id} selected={r.config.game} delay={delay} />
+                <section>
+                  <div className="turn-tag">
+                    {label} · {titles[r.config.game]}
+                  </div>
+                  <h1>{playing ? "Your turn" : nameOf(active) + "’s turn"}</h1>
+                  <p>{bracket}</p>
+                  {t.next === id && <strong>You're up next!</strong>}
+                  {board}
+                </section>
+              </div>
+            )
+          )}
+        </div>
+      </div>
+    );
   }
   if (
     e &&
@@ -1185,7 +1507,25 @@ function OnlineCup({ route }: { route: string }) {
             <div className="headline" role="heading" aria-level={1}>
               {e.name}
             </div>
+            {e.format === "fixed" && (
+              <p>
+                {e.size === 2
+                  ? "Three games each · Combined points"
+                  : "Top half advances each round"}{" "}
+                · Take turns and watch live
+              </p>
+            )}
             {!spectator && mine && <LinkActions code={e.code} />}
+            {e.format === "fixed" && e.admin && (
+              <a
+                className="watch-room"
+                href={"#spectator/" + e.display}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Watch Live ↗
+              </a>
+            )}
             <div className="caption">
               {e.players.length}
               {e.format === "flexible"

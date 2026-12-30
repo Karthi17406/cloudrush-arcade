@@ -62,6 +62,13 @@ export function statsRoutes(api, db, clock) {
       JOIN heat_results r ON r.attempt=e.id JOIN heat_details d ON d.attempt=r.attempt
       WHERE e.player=$player AND e.status='verified'
       UNION ALL
+      SELECT p.player,p.round,p.attempt,t.game,'championship',
+        json_extract(t.result,'$.score'),1.0*json_extract(t.result,'$.tick')/t.rate,
+        json_extract(t.result,'$.reason'),json_extract(t.result,'$.metrics'),
+        json_extract(t.result,'$.points'),t.started,p.rowid,'verified'
+      FROM cup_replays p JOIN cup_turn_results t ON t.attempt=p.attempt
+      WHERE p.player=$player
+      UNION ALL
       SELECT p.player,p.round,p.attempt,json_extract(round.value,'$.game'),CASE WHEN json_extract(c.state,'$.format')='rival' THEN 'rival-arena' ELSE 'championship' END,
         json_extract(result.value,'$.score'),
         1.0*json_extract(result.value,'$.tick')/json_extract(c.state,'$.draw['||round.key||'].tickRate'),

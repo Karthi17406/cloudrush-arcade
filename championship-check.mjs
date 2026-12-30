@@ -4,6 +4,12 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+// Private fixed rooms now use the sequential browser regression.
+if (/^(?:2|private[248])$/.test(process.argv[2] ?? "")) {
+  process.argv[2] = process.argv[2].replace("private", "");
+  await import("./turns-check.mjs");
+  process.exit(0);
+}
 const format = process.argv[2] || "8",
   flex = format.startsWith("flex"),
   rival = format === "rival",

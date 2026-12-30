@@ -1,3 +1,4 @@
+import { makeScene } from "../cloudfall/scene";
 import { publish } from "./gameEvents";
 import { useEffect, useRef, useState } from "react";
 import { scene } from "../slice/scene";
@@ -23,6 +24,10 @@ import { request } from "./guest";
 import "./arena.css";
 
 type Props = {
+  onSpectatorScore?: (score: number) => void;
+  recover?: () => Promise<void>;
+  watching?: boolean;
+  samples?: (number | Tap)[];
   rival?: boolean;
   origin: number;
   config: Config;
@@ -44,6 +49,10 @@ type Props = {
     }
 );
 export function HeatPlay({
+  onSpectatorScore,
+  watching,
+  recover,
+  samples,
   origin,
   config,
   rules,
@@ -54,6 +63,11 @@ export function HeatPlay({
   rival,
   local,
 }: Props) {
+  const locked = useRef(watching);
+  locked.current = watching;
+  const feed = useRef(samples);
+  feed.current = samples;
+  const [combo, setCombo] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [count, show] = useState(5),
     [time, clock] = useState(0),
@@ -68,6 +82,7 @@ export function HeatPlay({
     const session = createSession(
       config,
       (event) =>
+        !watching &&
         !local &&
         publish(
           event,
@@ -81,12 +96,55 @@ export function HeatPlay({
     const runner = signal ? null : simulation(rules);
     const wave = runner?.pulse ? painter(canvas.current!) : null;
     const board = runner?.slice ? scene(canvas.current!) : null;
-    const audio = wave ? effects() : null,
+    const tower = runner?.fall ? makeScene(canvas.current!) : null;
+    const audio = wave || tower ? effects() : null,
       fx = board ? sound() : null;
     const ac = new AbortController(),
       options = { signal: ac.signal };
-    const taps: Tap[] = [];
-    let offset = 0,
+    const taps: Tap[] =
+      signal && !watching ? [...((samples ?? []) as Tap[])] : [];
+    let drag = 0,
+      prevX = 0,
+      left = false,
+      right = false;
+    if (tower && runner?.fall) {
+      runner.fall.cue = (event) => {
+        tower.effect(event);
+        if (!watching && localStorage.cfMute !== "true")
+          audio?.play(event, Number(localStorage.cfVolume ?? 0.54));
+      };
+      if (!watching) {
+        canvas.current!.addEventListener(
+          "pointerdown",
+          (e) => {
+            prevX = e.clientX;
+            canvas.current!.setPointerCapture(e.pointerId);
+          },
+          options,
+        );
+        canvas.current!.addEventListener(
+          "pointermove",
+          (e) => {
+            if (held) {
+              drag +=
+                ((e.clientX - prevX) * 2000 * Math.PI) /
+                Math.min(420, innerWidth * 0.83);
+              prevX = e.clientX;
+            }
+          },
+          options,
+        );
+        const key = (e: KeyboardEvent) => {
+          if (["KeyA", "ArrowLeft"].includes(e.code))
+            left = e.type === "keydown";
+          if (["KeyD", "ArrowRight"].includes(e.code))
+            right = e.type === "keydown";
+        };
+        window.addEventListener("keydown", key, options);
+        window.addEventListener("keyup", key, options);
+      }
+    }
+    let offset = watching ? 0 : (samples?.length ?? 0),
       failed = false,
       frame = 0,
       held = false,
@@ -96,7 +154,7 @@ export function HeatPlay({
     let queue = Promise.resolve();
     // Ordered, attempt-bound input delivery. A failed prefix must never be skipped.
     function send(inputs: (number | Tap)[], final = false) {
-      if (local) return;
+      if (local || watching) return;
       const body = {
         attemptId: config.attemptId,
         config: rules,
@@ -106,13 +164,28 @@ export function HeatPlay({
       offset += inputs.length;
       queue = queue
         .then(async () => {
-          if (failed || ac.signal.aborted) return;
+          if (failed || ac.signal.aborted || locked.current) return;
           if (final) {
             note("Verifying replay…");
             await complete(body);
           } else await request(channel + "/" + code + "/input", body);
         })
         .catch((e) => {
+          if (recover && !ac.signal.aborted && !locked.current) {
+            // Resume only from the server-accepted prefix after a broken upload.
+            failed = true;
+            note("Reconnecting…");
+            const reconnect = async () => {
+              if (ac.signal.aborted || locked.current) return;
+              try {
+                await recover();
+              } catch {
+                setTimeout(reconnect, 1000);
+              }
+            };
+            setTimeout(reconnect, 900);
+            return;
+          }
           failed = true;
           note(
             "Verification interrupted · " +
@@ -172,7 +245,7 @@ export function HeatPlay({
       held = false;
       tap = false;
     };
-    if (!sky && !signal) {
+    if (!watching && !sky && !signal) {
       canvas.current!.addEventListener("pointerdown", down, options);
       window.addEventListener("pointerup", () => (held = false), options);
       window.addEventListener("pointercancel", up, options);
@@ -216,12 +289,26 @@ export function HeatPlay({
       send([event]);
     };
     let batch: number[] = [];
+    if (!watching && runner && samples)
+      for (const v of samples) runner.apply(v as number);
+    if (taps.length) mark(Math.floor(taps.at(-1)!.ms / 1000));
     mounted(true);
     function draw(now: number) {
-      if (failed) return;
+      if (failed || (!watching && locked.current)) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      const elapsed = now - origin;
+      const elapsed = now - origin - (watching ? 650 : 0);
+      if (watching && signal) {
+        const stream = feed.current as Tap[];
+        while (
+          taps.length < stream.length &&
+          stream[taps.length].ms <= elapsed
+        ) {
+          const item = stream[taps.length];
+          taps.push(item);
+          mark(Math.floor(item.ms / 1000));
+        }
+      }
       show(Math.max(0, Math.ceil(-elapsed / 1000)));
       const until = Math.max(
         0,
@@ -235,17 +322,36 @@ export function HeatPlay({
         session.start();
       }
       if (runner) {
-        while (runner.tick < until && !runner.done) {
-          const sample = sky ? encodeMove(input()) : Number(wave ? held : tap);
+        while (
+          runner.tick < until &&
+          !runner.done &&
+          (!watching || runner.tick < (feed.current?.length ?? 0))
+        ) {
+          const delta = Math.max(-127, Math.min(127, Math.round(drag)));
+          drag -= delta;
+          const sample = watching
+            ? (feed.current![runner.tick] as number)
+            : tower
+              ? Math.max(
+                  -127,
+                  Math.min(127, delta + 63 * (Number(right) - Number(left))),
+                )
+              : sky
+                ? encodeMove(input())
+                : Number(wave ? held : tap);
           tap = false;
           runner.apply(sample);
-          batch.push(sample);
+          if (!watching) batch.push(sample);
           if (runner.pulse) wave?.push(runner.pulse);
-          if (runner.done || batch.length === rules.tickRate / 2) {
+          if (
+            runner.done ||
+            batch.length === Math.ceil(rules.tickRate / (samples ? 5 : 2))
+          ) {
             send(batch, runner.done);
             batch = [];
           }
         }
+        if (runner.fall) tower?.draw(runner.fall, dt, false);
         if (runner.pulse)
           wave?.draw(runner.pulse, dt, held !== runner.pulse.part.reversed);
         if (runner.slice) {
@@ -258,7 +364,7 @@ export function HeatPlay({
         }
       }
       const end = runner ? runner.done : elapsed >= rules.durationTicks + 60;
-      if (signal || now - lastPaint > 40 || end) {
+      if ((signal && !watching) || now - lastPaint > 40 || end) {
         const snap = runner
           ? runner.snapshot()
           : signalScore(rules.targets!, taps);
@@ -268,6 +374,8 @@ export function HeatPlay({
             snap.score,
             () => snap.metrics,
           );
+        setCombo(runner?.slice?.combo ?? runner?.fall?.combo ?? 0);
+        if (watching) onSpectatorScore?.(snap.score);
         points(snap.score);
         clock(Math.max(0, Math.floor(elapsed)));
         lastPaint = now;
@@ -283,6 +391,16 @@ export function HeatPlay({
             snap.metrics,
             runner ? snap.tick : taps.length,
           );
+          if (watching) {
+            note(
+              snap.reason === "deadline"
+                ? "Time’s up"
+                : snap.reason === "summit" || snap.reason === "win"
+                  ? "Completed"
+                  : "Game over",
+            );
+            return;
+          }
           if (local) local(snap);
           else if (!runner) send([], true);
           return;
@@ -295,6 +413,7 @@ export function HeatPlay({
       ac.abort();
       cancelAnimationFrame(frame);
       session.dispose();
+      tower?.dispose();
       board?.dispose();
       fx?.close();
       audio?.dispose();
@@ -315,7 +434,7 @@ export function HeatPlay({
         ready && (
           <>
             <Scene menu={false} />
-            <Hud />
+            <Hud limit={rules.durationTicks / rules.tickRate} />
           </>
         )
       ) : signal ? (
@@ -328,7 +447,7 @@ export function HeatPlay({
                   ? "Hit signal"
                   : "Empty"
               }
-              disabled={!!count || used === slot || !!message}
+              disabled={watching || !!count || used === slot || !!message}
               onPointerDown={(e) => {
                 if (e.button === 0) press.current(cell, slot);
               }}
@@ -353,7 +472,8 @@ export function HeatPlay({
             0,
             Math.ceil(rules.durationTicks / rules.tickRate - time / 1000),
           )}
-          s · {score} {local ? "pts · Local" : "provisional"}
+          s · {score} {combo > 1 && " ×" + combo}{" "}
+          {watching ? "pts" : local ? "pts · Local" : "provisional"}
         </div>
       )}
       {(!!count || message) && (

@@ -1,3 +1,4 @@
+import { startTurns, finishTurn, rulesFor } from "./turns.mjs";
 import {
   order,
   knockout,
@@ -171,6 +172,7 @@ export function championship(
  CREATE TABLE IF NOT EXISTS cups(code TEXT PRIMARY KEY, display TEXT UNIQUE, state TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS cup_streams(attempt TEXT PRIMARY KEY,samples TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS cup_replays(attempt TEXT PRIMARY KEY,cup TEXT REFERENCES cups(code),round TEXT,player TEXT,inputs BLOB);
+ CREATE TABLE IF NOT EXISTS cup_turn_results(attempt TEXT PRIMARY KEY REFERENCES cup_replays(attempt),game TEXT NOT NULL,rate INTEGER NOT NULL,started INTEGER NOT NULL,result TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS cup_log(cup TEXT,revision INTEGER,actor TEXT,action TEXT,reason TEXT,at INTEGER,PRIMARY KEY(cup,revision));
  INSERT OR IGNORE INTO arena_migrations VALUES(4);
  CREATE TABLE IF NOT EXISTS cup_invites(invite TEXT PRIMARY KEY, cup TEXT REFERENCES cups(code));
@@ -257,9 +259,50 @@ export function championship(
     verifier.clear(attempt);
     bots.delete(attempt);
     r.results[id] = record;
-    advance(e);
+    if (e.turn) {
+      if (!result.forfeit) {
+        const config = rulesFor(e);
+        db.prepare("INSERT INTO cup_turn_results VALUES(?,?,?,?,?)").run(
+          attempt,
+          config.game,
+          config.tickRate,
+          r.start,
+          JSON.stringify(record),
+        );
+      }
+      r.finalInputs = JSON.parse(data.toString());
+      r.until = clock() + 2100;
+      stage(e, "replay");
+    } else advance(e);
+  }
+  function forfeit(e, reason) {
+    const id = e.turn.active;
+    const inputs = verifier.samples(e.current.attempts[id]);
+    accept(e, id, {
+      score: 0,
+      tick: 0,
+      forfeit: true,
+      tie: 1e9,
+      reason,
+      metrics: {},
+      points: 0,
+      data: Buffer.from(JSON.stringify(inputs)),
+    });
   }
   function tick(e, now) {
+    if (e.turn) {
+      const r = e.current;
+      if (e.phase === "reveal" && now >= r.reveal) stage(e, "live");
+      if (e.phase === "replay" && now >= r.until) finishTurn(e, now);
+      else if (e.phase === "live") {
+        const player = e.players.find((p) => p.id === e.turn.active);
+        if (now >= r.start + deadline(rulesFor(e)) + 5000)
+          forfeit(e, "timeout");
+        else if (now - Math.max(r.start, player.seen) > 15000)
+          forfeit(e, "disconnected");
+      }
+      return;
+    }
     const r = e.current;
     if (e.phase === "reveal" && now >= r.reveal) stage(e, "ready");
     else if (e.phase === "live") {
@@ -282,14 +325,14 @@ export function championship(
       }
     }
   }
-  // A process loss cannot convert an interrupted run into a forfeit.
+  // Sequential turns resume from persisted inputs. Simultaneous rounds require review.
   for (const { state } of db
     .prepare(
-      "SELECT state FROM cups WHERE json_extract(state,'$.phase') IN ('live','reveal')",
+      "SELECT state FROM cups WHERE json_extract(state,'$.phase') IN ('live','reveal','replay')",
     )
     .all()) {
     const e = JSON.parse(state);
-    if (e.phase === "live")
+    if (!e.turn && e.phase === "live")
       atomic(() => {
         stage(e, "review");
         e.issue = "Server restart";
@@ -305,6 +348,14 @@ export function championship(
     AND EXISTS(SELECT 1 FROM json_each(state,'$.players') p WHERE json_extract(p.value,'$.id')=?)
     ORDER BY json_extract(state,'$.phase')='lobby' DESC,rowid DESC LIMIT 1`);
   function discard(e) {
+    // Rematch lobbies share the immutable cup key with previous verified attempts.
+    if (
+      db.prepare("SELECT 1 FROM cup_replays WHERE cup=? LIMIT 1").get(e.code)
+    ) {
+      stage(e, "ended");
+      save(e);
+      return;
+    }
     for (const table of ["cup_invites", "cup_log"])
       db.prepare("DELETE FROM " + table + " WHERE cup=?").run(e.code);
     db.prepare("DELETE FROM cups WHERE code=?").run(e.code);
@@ -357,13 +408,14 @@ export function championship(
     for (const key of active) {
       const e = JSON.parse(fetchCup.get(key).state),
         rev = e.rev;
-      if (!["live", "reveal"].includes(e.phase)) {
+      if (!["live", "reveal", "replay"].includes(e.phase)) {
         active.delete(key);
         continue;
       }
       if (
         e.phase === "live" &&
         !e.demo &&
+        !e.turn &&
         clock() < e.current.start + deadline(e.draw[e.rounds.length]) + 5000
       )
         continue;
@@ -386,9 +438,9 @@ export function championship(
     out.name = eventName(e);
     out.host = owner === id;
     if (e.private) out.hostId = owner;
-    if (e.format === "flexible" && e.current) {
+    if ((e.turn || e.format === "flexible") && e.current) {
       const current = e.current;
-      const scoring = e.draw[e.rounds.length].scoring;
+      const scoring = rulesFor(e).scoring;
       out.livePoints = Object.fromEntries(
         current.ids.map((id) => [
           id,
@@ -409,11 +461,26 @@ export function championship(
     }));
     out.rounds = e.rounds.map(({ attempts, ...round }) => round);
     if (e.current) {
-      const { attempts, ...round } = e.current;
+      const { attempts, finalInputs, ...round } = e.current;
+      if (e.turn) {
+        const { queue, ...visible } = e.turn;
+        out.turn = visible;
+        const inputs = finalInputs ?? verifier.samples(attempts[e.turn.active]);
+        // A watcher can resume at an accepted offset. Reloads get the full prefix.
+        const cursor =
+          req.params.action === "watch" && req.body?.round === round.id
+            ? req.body.offset
+            : 0;
+        round.sampleOffset =
+          Number.isSafeInteger(cursor) && cursor >= 0 && cursor <= inputs.length
+            ? cursor
+            : 0;
+        round.samples = inputs.slice(round.sampleOffset);
+      }
       out.current = {
         ...round,
         attempt: id ? attempts[id] : undefined,
-        config: draw[e.rounds.length],
+        config: rulesFor(e),
       };
     }
     if (admin)
@@ -623,8 +690,10 @@ export function championship(
     const e = JSON.parse(row.state),
       p = e.players.find((p) => p.id === id),
       r = e.current,
-      config = e.draw?.[e.rounds.length];
+      config = rulesFor(e);
     const operator = canHost(e, req);
+    if (e.format === "fixed" && action === "watch" && !p)
+      return res.status(403).json({ error: "Join via your invitation first." });
     // Retired invitations can only redirect an existing member to the current one.
     if (key !== invitation(e)) {
       if (action === "watch" && (p || e.owner === id))
@@ -635,12 +704,32 @@ export function championship(
     }
     if (
       action === "watch" &&
-      (!p || ["ended", "podium"].includes(e.phase) || now - p.seen < 600)
+      (!p ||
+        e.phase === "ended" ||
+        (e.phase === "podium" && !e.turn) ||
+        now - p.seen < 600)
     )
       return res.json(snapshot(e, req));
     let previous;
     try {
       atomic(() => {
+        if (e.turn)
+          requireThat(
+            ["watch", "input", "finish", "surrender", "rematch"].includes(
+              action,
+            ),
+            "Tournament locked",
+          );
+        if (
+          e.format === "fixed" &&
+          p &&
+          action === "watch" &&
+          e.owner !== id &&
+          now - e.players.find((x) => x.id === e.owner).seen > 15000
+        ) {
+          e.owner = id;
+          e.rev++;
+        }
         if (action === "watch") {
           if (!connected(p, now)) p.ready = false;
           if (now - p.seen >= 8000 && e.phase === "ready")
@@ -699,6 +788,14 @@ export function championship(
           e.operator = req.digest;
           e.rev++;
           audit(e, id, action);
+        } else if (action === "surrender") {
+          requireThat(
+            e.turn &&
+              e.phase === "live" &&
+              r.attempts[id] &&
+              r.attempts[id] === b.attemptId,
+          );
+          forfeit(e, "surrender");
         } else if (action === "ready") {
           requireThat(p && r?.ids.includes(id), "Player only", 403);
           requireThat(e.phase === "ready" && b.round === r.id);
@@ -750,7 +847,7 @@ export function championship(
             typeof b.reason === "string" ? b.reason.trim().slice(0, 180) : "";
           if (action === "rematch") {
             requireThat(
-              e.format === "rival" && e.phase === "podium",
+              (e.format === "rival" || e.turn) && e.phase === "podium",
               "Match is still active",
             );
             requireThat(
@@ -763,6 +860,13 @@ export function championship(
                 e.players.map((p) => p.id),
                 3,
               );
+            if (e.turn) {
+              delete e.turn;
+              delete e.issue;
+              delete e.draw;
+              e.rounds = [];
+              e.standing = [];
+            }
             delete e.champion;
             delete e.seriesChampion;
             e.players.forEach((p) => (p.ready = false));
@@ -836,7 +940,8 @@ export function championship(
               );
             } else
               e.draw = [...pool, ...extra].slice(0, 5).map(competitionRules);
-            stage(e, "wheel");
+            if (e.format === "fixed") startTurns(e, now);
+            else stage(e, "wheel");
           } else if (action === "reveal") {
             requireThat(["wheel", "break"].includes(e.phase));
             prepare(e, now);
@@ -893,7 +998,7 @@ export function championship(
         save(e);
       });
       if (previous?.phase === "lobby") changed(previous);
-      if (["live", "reveal"].includes(e.phase)) active.add(e.code);
+      if (["live", "reveal", "replay"].includes(e.phase)) active.add(e.code);
       if (action === "regenerate") notify(key);
       if (action !== "watch") changed(e);
       res.json(

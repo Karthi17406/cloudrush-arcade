@@ -219,20 +219,20 @@ export function Invitations({ route }: { route: string }) {
         ] as const)
       : ([
           [
-            "Flexible Room",
-            "Invite friends. Start when ready.",
-            Users,
+            "Fixed Tournament",
+            "2, 4 or 8 players. Take turns and watch live.",
+            Trophy,
             () => {
-              select("flexible");
+              select("fixed");
               go("create");
             },
           ],
           [
-            "Fixed Tournament",
-            "Compete. Eliminate. Become champion.",
-            Trophy,
+            "Flexible Room",
+            "Play simultaneously with 2–16 friends.",
+            Users,
             () => {
-              select("fixed");
+              select("flexible");
               go("create");
             },
           ],

@@ -1077,7 +1077,7 @@ test("private idle expiry spares active lobbies and archives interrupted competi
 
 for (const [format, sizes] of Object.entries({
   flexible: [2, 3, 4, 5, 7, 8, 16],
-  fixed: [2, 4, 8],
+
   rival: [2],
 })) {
   for (const size of sizes)
@@ -1112,7 +1112,7 @@ for (const [format, sizes] of Object.entries({
         await Promise.all(entrants.slice(1).map((u) => act(u, "join")));
         if (format !== "flexible" || size === 16)
           await act(outsider, "join", {}, 409);
-        const rounds = format === "fixed" ? Math.log2(size) : 3;
+        const rounds = 3;
         let state = await view();
         for (let i = 0; i < rounds; i++) {
           if (i === 0 || format === "rival") {
@@ -1128,7 +1128,7 @@ for (const [format, sizes] of Object.entries({
           eventRouter.tickChampionships();
           state = await view();
           const { config, id, ids } = state.current;
-          expect(ids.length).toBe(format === "fixed" ? size / 2 ** i : size);
+          expect(ids.length).toBe(size);
           const attempts = await Promise.all(
             ids.map(async (pid) => {
               const user = users.get(pid),
@@ -1166,9 +1166,7 @@ for (const [format, sizes] of Object.entries({
           }
           state = await view();
           expect(state.rounds).toHaveLength(i + 1);
-          expect(state.rounds[i].winners.length).toBe(
-            format === "fixed" ? ids.length / 2 : 1,
-          );
+          expect(state.rounds[i].winners.length).toBe(1);
           expect(
             (await attempts[0].user.send("stats")).verified[0],
           ).toMatchObject({
@@ -1236,4 +1234,189 @@ test("invitation seating, host transfer, expiry and active lobby conflicts", asy
   now += 1800001;
   await extra.send(check, undefined, 404);
   expect((await other.send("cups")).length).toBe(0);
+});
+for (const size of [2, 4, 8])
+  test(
+    "Sequential fixed tournament " +
+      size +
+      " verifies turns, tied boundaries, recovery and rematch",
+    async () => {
+      const users = new Map();
+      for (let i = 0; i < size; i++) {
+        const u = client(),
+          { player } = await u.send("profile", {
+            ...profile,
+            name: "Turn" + i,
+          });
+        users.set(player.id, u);
+      }
+      const ids = [...users.keys()],
+        host = users.get(ids[0]);
+      const room = await host.send("cup", {
+        private: true,
+        format: "fixed",
+        size,
+      });
+      const act = (id, a, b = {}, status = 200) =>
+        users.get(id).send("cup/" + room.code + "/" + a, b, status);
+      const view = () => host.send("display/" + room.display);
+      for (const id of ids.slice(1)) await act(id, "join");
+      await act(ids[0], "start", { rev: (await view()).rev }, 409);
+      for (const id of ids) await act(id, "checkin");
+      let state = await act(ids[0], "start", { rev: (await view()).rev });
+      const order = [],
+        configs = new Map();
+      while (state.current) {
+        const { active, game, tie, count } = state.turn;
+        expect(count).toBeLessThan(35);
+        if (!tie) order.push(active);
+        const { start: origin, config } = state.current;
+        if (configs.has(game)) expect(config).toEqual(configs.get(game));
+        configs.set(game, config);
+        const watcher = ids.find((id) => id !== active);
+        expect((await act(watcher, "watch")).current.attempt).toBeUndefined();
+        const attemptId = (await act(active, "watch")).current.attempt;
+        const payload = { attemptId, config, inputs: [], at: 0 };
+        await act(active, "finish", payload, 409);
+        now = origin;
+        eventRouter.tickChampionships();
+        await act(watcher, "finish", payload, 403);
+        await act(active, "finish", { ...payload, score: 9999 }, 422);
+        const batches = tie
+          ? [
+              {
+                ms: 200 + ids.indexOf(active) * 50,
+                inputs: [
+                  {
+                    cell: config.targets[0],
+                    ms: 200 + ids.indexOf(active) * 50,
+                  },
+                ],
+                at: 0,
+              },
+              { ms: deadline(config), inputs: [], at: 1, final: true },
+            ]
+          : replayBatches(config);
+        for (const { ms, inputs, final, at } of batches) {
+          now = origin + ms;
+          const body = { attemptId, config, inputs, at };
+          const data = await act(active, final ? "finish" : "input", body);
+          if (final) {
+            expect(data.phase).toBe("replay");
+            expect(data.current.results[active].score).toBeGreaterThanOrEqual(
+              0,
+            );
+            await act(active, "finish", body, 409);
+          } else if (at === 0) {
+            expect((await view()).current.samples).toEqual(inputs);
+            const delta = await act(watcher, "watch", {
+              round: state.current.id,
+              offset: inputs.length,
+            });
+            expect(delta.current.sampleOffset).toBe(inputs.length);
+            expect(delta.current.samples).toEqual([]);
+            if (count === 1) {
+              await stop();
+              await start();
+              expect((await act(active, "watch")).current.attempt).toBe(
+                attemptId,
+              );
+            }
+          }
+        }
+        now += 2300;
+        eventRouter.tickChampionships();
+        state = await view();
+        expect(state.players).toHaveLength(size);
+        if (state.turn.eliminated.length)
+          expect(
+            (await act(state.turn.eliminated[0], "watch")).current?.attempt,
+          ).toBeUndefined();
+      }
+      expect(order).toEqual(
+        size === 2
+          ? [ids[0], ids[0], ids[0], ids[1], ids[1], ids[1]]
+          : size === 4
+            ? [...ids, ...ids.slice(0, 2)]
+            : [...ids, ...ids.slice(0, 4), ...ids.slice(0, 2)],
+      );
+      expect(state.phase).toBe("podium");
+      expect(state.champion).toBe(ids[0]);
+      expect(state.standing).toHaveLength(size);
+      expect(state.rounds.filter((r) => !r.tie)).toHaveLength(
+        size === 4 ? 2 : 3,
+      );
+      expect(state.rounds.some((r) => r.tie)).toBe(true);
+      const verified = (await host.send("stats")).verified;
+      expect(verified).toHaveLength(state.rounds.length);
+      expect(
+        verified.every((x) => x.mode === "championship" && x.seconds > 0),
+      ).toBe(true);
+      const admin = (await act(ids[0], "watch")).hostId;
+      expect(
+        (await act(admin, "rematch", { rev: (await view()).rev })).phase,
+      ).toBe("lobby");
+      expect((await host.send("stats")).verified).toEqual(verified);
+      for (const id of ids.slice(1)) await act(id, "leave");
+      await host.send("cup", { private: true, format: "fixed", size });
+      expect((await host.send("stats")).verified).toEqual(verified);
+    },
+    30000,
+  );
+test("Fixed hosts migrate, absent turns expire and a surrender locks the active seat", async () => {
+  const a = client(),
+    b = client(),
+    outsider = client();
+  const first = (await a.send("profile", profile)).player;
+  const second = (await b.send("profile", { ...profile, name: "Pilot" }))
+    .player;
+  await outsider.send("profile", { ...profile, name: "Guest" });
+  const room = await a.send("cup", { private: true, format: "fixed", size: 2 });
+  const path = "cup/" + room.code + "/";
+  await b.send(path + "join", {});
+  await outsider.send(path + "watch", {}, 403);
+  now += 16000;
+  const migrated = await b.send(path + "watch", {});
+  expect(migrated.hostId).toBe(second.id);
+  await a.send(path + "checkin", {});
+  await b.send(path + "checkin", {});
+  await a.send(path + "start", { rev: migrated.rev }, 403);
+  let state = await b.send(path + "start", { rev: migrated.rev });
+  expect(state.turn.active).toBe(first.id);
+  expect(state.current.attempt).toBeUndefined();
+  now = state.current.start + 15001;
+  eventRouter.tickChampionships();
+  state = await b.send(path + "watch", {});
+  expect(state.current.results[first.id].reason).toBe("disconnected");
+  now += 2200;
+  eventRouter.tickChampionships();
+  state = await a.send(path + "watch", {});
+  now = state.current.start;
+  eventRouter.tickChampionships();
+  const body = { attemptId: state.current.attempt };
+  await b.send(path + "surrender", body, 409);
+  const locked = await a.send(path + "surrender", body);
+  expect(locked.current.results[first.id].reason).toBe("surrender");
+  await a.send(path + "surrender", body, 409);
+  now += 2200;
+  eventRouter.tickChampionships();
+  state = await a.send(path + "watch", {});
+  now = state.current.start + deadline(state.current.config) + 5001;
+  eventRouter.tickChampionships();
+  expect(
+    (await a.send(path + "watch", {})).current.results[first.id].reason,
+  ).toBe("timeout");
+  // All remaining players fail to return, including during the tie-break.
+  for (let i = 0; i < 6; i++) {
+    now += 2200;
+    eventRouter.tickChampionships();
+    state = await a.send("display/" + room.display);
+    if (!state.current) break;
+    now = state.current.start + deadline(state.current.config) + 5001;
+    eventRouter.tickChampionships();
+  }
+  expect(state.phase).toBe("podium");
+  expect(state.champion).toBeUndefined();
+  expect(state.issue).toContain("forfeited");
+  expect((await a.send("stats")).verified).toEqual([]);
 });

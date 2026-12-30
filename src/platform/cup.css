@@ -756,3 +756,148 @@
   display: block;
   letter-spacing: 0.06em;
 }
+.turn-view {
+  position: fixed;
+  inset: 0;
+  background: #020913;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(340px, 32vw);
+}
+.turn-view .turn-stage {
+  transform: translateZ(0);
+  overflow: hidden;
+  position: relative;
+}
+.cup.turn-side {
+  position: relative;
+  background: linear-gradient(165deg, #102c49, #030915);
+  padding: clamp(12px, 2vw, 28px);
+  border-left: 1px solid #194467;
+  overflow-wrap: anywhere;
+}
+.turn-side h2,
+.turn-wrap h1 {
+  font: italic 900 clamp(28px, 3vw, 60px)/1 "Barlow Condensed";
+  text-transform: uppercase;
+  margin: 18px 0;
+}
+.turn-tag {
+  color: #68e4ff;
+  letter-spacing: 2px;
+  font-size: 13px;
+  text-transform: uppercase;
+}
+.turn-intro {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6vw;
+  align-items: center;
+  margin: 6vh auto;
+  max-width: 1100px;
+}
+.turn-list {
+  margin: 20px auto;
+  font-size: 14px;
+}
+.turn-list > div {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  background: #123154aa;
+  padding: 10px;
+  align-items: center;
+  margin: 5px 0;
+  border-radius: 8px;
+  animation: turn-in 0.35s ease-out;
+}
+.turn-list .face {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.turn-list span {
+  font-size: 12px;
+}
+.turn-list [data-status="Playing"] {
+  border-left: 3px solid #61edff;
+  color: #61edff;
+}
+.turn-list [data-status="Eliminated"] {
+  opacity: 0.58;
+}
+.turn-list [data-status="Qualified"] {
+  color: #7df7c1;
+}
+.turn-results {
+  text-align: center;
+  margin: 6vh auto;
+  max-width: 980px;
+}
+.turn-crown {
+  color: #ffd361;
+  filter: drop-shadow(0 0 24px #ffb02399);
+  animation: turn-in 0.8s ease-out;
+}
+.turn-table {
+  overflow: auto;
+  margin: 32px auto;
+}
+.turn-table table {
+  border-collapse: collapse;
+  width: 100%;
+  background: #09203bd9;
+}
+.turn-table td,
+.turn-table th {
+  padding: 16px;
+  border-bottom: 1px solid #215079;
+}
+.turn-table tbody tr:first-child {
+  color: #ffdb78;
+  background: #61482548;
+}
+.turn-table th div {
+  font-size: 12px;
+}
+@keyframes turn-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+}
+@media (max-width: 760px) {
+  .turn-intro,
+  .turn-view {
+    grid-template-columns: 1fr;
+  }
+  .turn-view {
+    grid-template-rows: 62dvh 38dvh;
+  }
+  .turn-view .heat-targets {
+    width: min(80vw, 40dvh);
+  }
+  .turn-intro .wheel {
+    max-width: 48vw;
+    margin: auto;
+  }
+  .turn-side h2 {
+    margin: 6px 0;
+  }
+  .turn-side p {
+    margin: 6px 0;
+  }
+}
+
+.turn-view .heat-play[data-state="ending"] .heat-count,
+.turn-view .arena-live strong,
+.turn-player .arena-live strong {
+  animation: turn-in 0.35s ease-out;
+}
+.turn-view .arena-live:empty {
+  display: none;
+}
+.turn-view .turn-side a {
+  margin-left: 16px;
+}
+.turn-stage canvas {
+  touch-action: none;
+}
