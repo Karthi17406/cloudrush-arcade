@@ -24,24 +24,24 @@ import type { Config, GameId } from "./lifecycle";
 import { officialRules, type OfficialConfig } from "./competition";
 import Cloudfall from "../cloudfall/Cloudfall";
 import { HeatPlay } from "./HeatPlay";
+import { FinalResults, GameResult, GameWaiting } from "./MatchResults";
 import { effects } from "../cloudfall/audio";
 import "./cup.css";
 
 type Player = Guest & {
-  again?: boolean;
   ready?: boolean;
   online: boolean;
   bot?: boolean;
   lot?: number;
 };
-type Result = {
+export type Result = {
   reason?: string;
   score: number;
   points: number;
   simulated?: boolean;
   tick: number;
 };
-type Round = {
+export type Round = {
   tie?: boolean;
   sampleOffset?: number;
   samples?: (number | import("./competition").Tap)[];
@@ -50,7 +50,10 @@ type Round = {
   ready: string[];
   attempt?: string;
   config: OfficialConfig &
-    Config & { scoring: { maximum: number; benchmark: number } };
+    Config & {
+      scoring: { maximum: number; benchmark: number };
+      turnBased?: boolean;
+    };
   start: number;
   reveal: number;
   game: GameId;
@@ -58,7 +61,9 @@ type Round = {
   live: Record<string, number>;
   winners?: string[];
 };
-type EventState = {
+export type EventState = {
+  nextAt?: number;
+  resultsAt?: number;
   turn?: {
     count: number;
     level: number;
@@ -773,7 +778,10 @@ function OnlineCup({ route }: { route: string }) {
     }
     setEvent(data);
     disconnect(false);
-    if (data.turn && data.current && ["live", "replay"].includes(data.phase)) {
+    // Streamed runs resume after a refresh, so they always need an origin.
+    const resumable =
+      !!data.turn || !!(data.current?.config.turnBased && data.current.attempt);
+    if (resumable && data.current && ["live", "replay"].includes(data.phase)) {
       const startTime =
         (before + performance.now()) / 2 - data.now + data.current.start;
       const changedTurn = activeWheel.current !== data.current.id;
@@ -782,7 +790,7 @@ function OnlineCup({ route }: { route: string }) {
     if (data.current) {
       const offset = (before + performance.now()) / 2 - data.now;
       if (
-        !data.turn &&
+        !resumable &&
         data.phase === "live" &&
         data.current.attempt &&
         data.now < data.current.start
@@ -800,24 +808,33 @@ function OnlineCup({ route }: { route: string }) {
     body: object = { rev: e?.rev, round: r?.id, reason },
   ) {
     const before = performance.now();
-    if (action === "rematch" || action === "new-room")
-      sessionStorage.setItem("rematch:" + key, "1");
+    if (action === "new-room") sessionStorage.setItem("rematch:" + key, "1");
     const data = await request<EventState>("cup/" + key + "/" + action, body);
     if (action === "leave") {
       sessionStorage.removeItem("rematch:" + key);
-      location.replace(
-        e?.format === "rival" ? "#arena" : "#championship/online",
-      );
+      location.replace("#championship/online");
       return;
     }
     if (action === "rematch" && data.code !== key) {
-      sessionStorage.removeItem("rematch:" + key);
       location.replace("#championship/" + data.code);
       return;
     }
     update(data, before);
     warn("");
     record("");
+  }
+  // Rebuild a broken run from the inputs the server has accepted.
+  async function recover() {
+    const before = performance.now();
+    const state = await request<EventState>("cup/" + key + "/watch", {});
+    if (
+      state.current?.id === r?.id &&
+      state.phase === "live" &&
+      state.now >= latest.current
+    ) {
+      update(state, before);
+      resetStream((n) => n + 1);
+    }
   }
   function handle(task: Promise<unknown>) {
     task.catch((err) => warn(err.message));
@@ -882,6 +899,17 @@ function OnlineCup({ route }: { route: string }) {
       socket.disconnect();
     };
   }, [key, person, secret, spectator]);
+  // Reveal the final scoreboard on the server's timestamp, not the next poll.
+  useEffect(() => {
+    if (e?.phase !== "podium" || !e.resultsAt || e.now >= e.resultsAt) return;
+    const { resultsAt } = e;
+    const timer = setTimeout(
+      () =>
+        setEvent((old) => old && { ...old, now: Math.max(old.now, resultsAt) }),
+      resultsAt - e.now,
+    );
+    return () => clearTimeout(timer);
+  }, [e?.phase, e?.resultsAt, e?.now]);
   const [updated, changed] = useState(false);
   useEffect(() => {
     if (key && sessionStorage.getItem("cup:newCode") === key) {
@@ -976,11 +1004,7 @@ function OnlineCup({ route }: { route: string }) {
       missingPlayer
     ) : (
       <>
-        {mine.again ? (
-          <p role="status">Waiting for your opponent to play again…</p>
-        ) : (
-          button("rematch", "Play Again")
-        )}
+        {button("rematch", "Play Again 🔄")}
         {button("leave", "Back to Lobby")}
       </>
     ));
@@ -990,7 +1014,7 @@ function OnlineCup({ route }: { route: string }) {
     ["podium", "ended"].includes(e.phase) &&
     (pairControls ||
       (e.admin
-        ? button("rematch", e.format === "rival" ? "Rematch" : "Play Again")
+        ? button("rematch", "Play Again")
         : e.nextRoom && (
             <a href={"#join/" + e.nextRoom}>Join the host's new game</a>
           )));
@@ -1000,24 +1024,26 @@ function OnlineCup({ route }: { route: string }) {
     (e.turn || (e.format === "flexible" && e.lineup))
   ) {
     const t = e.turn;
+    // In turn-based rooms the first player watches until their last run is in.
     const waiting =
-      mine &&
-      r &&
-      (t
-        ? t.rows.length === 3 &&
-          t.rows.every(
-            (row, index) =>
-              row.results[id] || (index === t.game && r.results[id]),
-          )
-        : n === 2 && e.phase === "live" && r.results[id]);
-    const finished =
+      mine && r && (t ? t.game === 2 && !t.tie : e.phase === "live")
+        ? (r.results[id] ?? t?.rows[2]?.results[id])
+        : undefined;
+    const over =
       n === 3 &&
       (e.isDraw || e.champion) &&
       ["podium", "ended"].includes(e.phase);
-    if (waiting || finished) {
-      const name = (pid: string) => e.players.find((p) => p.id === pid)?.name;
+    const justPlayed =
+      (e.phase === "break" && !!e.nextAt) ||
+      (over && e.phase === "podium" && e.now < (e.resultsAt ?? 0));
+    if (waiting || over || justPlayed)
       return (
-        <div className="cup" data-phase={e.phase} data-turn={t?.count}>
+        <div
+          ref={screen}
+          className="cup"
+          data-phase={e.phase}
+          data-turn={t?.count}
+        >
           <WireField />
           <div className="cup-wrap turn-wrap">
             <div className="cup-bar">
@@ -1026,63 +1052,45 @@ function OnlineCup({ route }: { route: string }) {
               <SoundButton />
             </div>
             {error && <p role="alert">{error}</p>}
-            {finished ? (
-              <div className="turn-results">
-                <Trophy className="turn-crown" size={78} />
-                <h2>Match Results</h2>
-                <h1>{e.champion ? name(e.champion) : "Draw"}</h1>
-                <div className="turn-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Standings</th>
-                        {e.rounds.map((row) => (
-                          <th key={row.id}>{titles[row.game]}</th>
-                        ))}
-                        <th>Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {e.standing.map((player) => (
-                        <tr key={player.id}>
-                          <th>
-                            {name(player.id)}
-                            <div>
-                              {e.isDraw
-                                ? "Draw"
-                                : player.id === e.champion
-                                  ? "Winner"
-                                  : "Loser"}
-                            </div>
-                          </th>
-                          {player.points.map((points, index) => (
-                            <td key={index}>{points}</td>
-                          ))}
-                          <td>{player.total}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p>Normalized points</p>
+            {justPlayed ? (
+              <GameResult
+                key={n}
+                e={e}
+                me={mine ? id : ""}
+                offline={offline}
+                actions={
+                  // Turn-based rooms continue without an absent player.
+                  e.admin &&
+                  !t && (
+                    <button
+                      className="secondary9"
+                      disabled={!!pending}
+                      onClick={() => {
+                        wait("end");
+                        handle(
+                          act("end", {
+                            rev: e.rev,
+                            reason: "Opponent disconnected",
+                          }).finally(() => wait("")),
+                        );
+                      }}
+                    >
+                      End Match
+                    </button>
+                  )
+                }
+              />
+            ) : waiting ? (
+              <GameWaiting e={e} me={id} result={waiting} offline={offline} />
+            ) : (
+              <FinalResults e={e} me={mine ? id : ""}>
                 {playAgain}{" "}
                 {!pairControls && <a href="#games">Return to Arcade</a>}
-              </div>
-            ) : (
-              <div
-                className="turn-wait turn-intro"
-                style={{ gridTemplateColumns: "1fr" }}
-              >
-                <h2 role="status">
-                  Waiting for your opponent to complete the remaining games...
-                </h2>
-                {offline && <p>Reconnecting…</p>}
-              </div>
+              </FinalResults>
             )}
           </div>
         </div>
       );
-    }
   }
   if (e?.turn) {
     const t = e.turn,
@@ -1171,21 +1179,7 @@ function OnlineCup({ route }: { route: string }) {
           <div className="turn-stage" inert={!playing}>
             <HeatPlay
               key={r.id + connection}
-              recover={async () => {
-                const before = performance.now();
-                const state = await request<EventState>(
-                  "cup/" + key + "/watch",
-                  {},
-                );
-                if (
-                  state.current?.id === r.id &&
-                  state.phase === "live" &&
-                  state.now >= latest.current
-                ) {
-                  update(state, before);
-                  resetStream((n) => n + 1);
-                }
-              }}
+              recover={recover}
               origin={origin}
               samples={r.samples}
               onSpectatorScore={(score) =>
@@ -1341,6 +1335,15 @@ function OnlineCup({ route }: { route: string }) {
                   </div>
                   <h1>{playing ? "Your turn" : nameOf(active) + "’s turn"}</h1>
                   <p>{bracket}</p>
+                  {e.size === 2 &&
+                    Object.entries(rows[t.game]?.results ?? {}).map(
+                      ([pid, result]) => (
+                        <p key={pid} role="status">
+                          {nameOf(pid)} scored {result.score} in Game{" "}
+                          {t.game + 1}
+                        </p>
+                      ),
+                    )}
                   {t.next === id && <strong>You're up next!</strong>}
                   {board}
                 </section>
@@ -1370,7 +1373,7 @@ function OnlineCup({ route }: { route: string }) {
     const complete = (body: object) => act("finish", body);
     return (
       <div key={attemptId}>
-        {rules.game === "cloudfall" ? (
+        {rules.game === "cloudfall" && !rules.turnBased ? (
           <Cloudfall
             back={() => {}}
             competition={{
@@ -1408,6 +1411,9 @@ function OnlineCup({ route }: { route: string }) {
           />
         ) : (
           <HeatPlay
+            key={connection}
+            recover={rules.turnBased ? recover : undefined}
+            samples={rules.turnBased ? r.samples : undefined}
             origin={origin}
             config={config}
             rules={rules}
@@ -1746,8 +1752,9 @@ function OnlineCup({ route }: { route: string }) {
               <>
                 {e.rematchLobby && (
                   <p role="status">
-                    Waiting for both players to be ready. Three new games will
-                    be selected automatically.
+                    {mine && !mine.ready
+                      ? "Your opponent wants to play again! Press Ready to join."
+                      : "New match in this room. Waiting for both players to be ready, then the host spins for three new games."}
                   </p>
                 )}
                 {mine &&
@@ -1756,7 +1763,7 @@ function OnlineCup({ route }: { route: string }) {
                     mine.ready ? "Ready ✓" : "Ready",
                     !!mine.ready,
                   )}
-                {e.rematchLobby ? null : e.lineup ? (
+                {e.lineup ? (
                   <div className="match-picker">
                     <div>
                       <Wheel picks={e.lineup} />

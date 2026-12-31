@@ -126,7 +126,7 @@ export function RecordHistory({
                     <div key={r.attemptId}>
                       {titles[r.game]} ·{" "}
                       {r.mode === "rival-arena"
-                        ? "Rival Arena"
+                        ? "Head-to-head"
                         : "Championship"}{" "}
                       · {scoreText(r.score)}
                       <p>

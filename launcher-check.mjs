@@ -44,7 +44,7 @@ try {
       .evaluateAll((nodes) =>
         nodes.map((n) => n.getBoundingClientRect().toJSON()),
       );
-    assert.equal(tiles.length, 3);
+    assert.equal(tiles.length, 2);
     assert.equal(await page.locator(".rush-games button").count(), 5);
     assert.equal(await page.locator(".rush-shortcuts > *").count(), 4);
     for (const tile of tiles)
@@ -83,7 +83,6 @@ try {
   for (const href of [
     "games",
     "championship",
-    "arena",
     "spectator",
     "arena/profile",
     "organizer",
@@ -105,8 +104,9 @@ try {
   await page.reload();
   await page.getByLabel("Resume background").waitFor();
   assert(await page.locator("video").evaluate((v) => v.paused));
-  await page.getByText("Rival Arena").focus();
-  await page.keyboard.press("Enter");
+  assert.equal(await page.getByText("Rival Arena").count(), 0);
+  await page.goto(server.url + "/#arena");
+  await page.waitForURL("**/#championship/online");
   await page.getByText("Create Invitation Link").waitFor();
   await page.goto(server.url + "/#arena/legacy");
   await page.getByLabel("Nickname").fill("Zephyr");
@@ -125,7 +125,6 @@ try {
   for (const route of [
     "games",
     "championship",
-    "arena",
     "cloudpulse",
     "cloudslice",
     "cloudfall",

@@ -70,17 +70,19 @@ Only the host can start. All entrants including the host must be online and read
 
 The server orders each Rival Arena match by raw score, the game comparison above, then the initial randomized seat priority. Flexible totals use the existing versioned formula `round(1000 × clamp(score / benchmark, 0, 1))` per game. Benchmarks are 2,000 for Skybound, 30 for Signal Rush, 1,500 for Cloudfall, 1,800 for CloudPulse and 2,500 for CloudSlice. Tied totals compare raw score and the game tiebreak in round order, then seat priority. Live totals and rank include provisional scores. In simultaneous rooms Cloudfall progress can be client-reported until replay. Only verified results from completed rounds contribute to Fan Passport. The existing query keeps casual records, Booth results, demos and verified competition scores separate.
 
+In two-player Flexible rooms the server starts the second and third games on its own once both players are connected. Inputs are streamed, so a refresh resumes the current run. Larger rooms keep the host controls.
+
 ### Fixed Tournament
 
 Choose **Create Invitation Link → Fixed Tournament**, select the capacity, then create the room. Players can open the URL or paste it into **Join via Invitation Link**. The host can also open a separate read-only Watch Live URL from the lobby.
 
 The server locks the draw before the first turn. Each turn reveals the selected challenge and counts down for three seconds. Entrants play in join order initially. Every entrant receives the same rules and seed for a challenge. CloudPulse and Cloudfall retain their standard fixed courses.
 
-- **Two players** play A, B, C in order, first one participant and then the other. The podium compares normalized points per game using the benchmarks above. The highest sum wins.
+- **Two players** both complete game A, then B, then C. After each game the server holds both on a shared results screen for seven seconds, then starts the next game once. An absent player gets another 30 seconds to return. The podium compares normalized points per game using the benchmarks above. The highest sum wins.
 - **Four and eight players** advance by current-round raw score. Only the top half advances. The final starts with fresh scores.
 - **Boundary ties** give just the tied entrants a shared Signal Rush challenge of up to ten seconds. The game compares score, errors and reaction time. Exact ties repeat. If every tie-break participant forfeits, the tournament ends without awarding a champion.
 - **Spectating** uses Socket.IO change notifications and replay-validated input batches. The read-only game uses the same engine with a 650 ms playback buffer. Clients request new samples by offset and rebuild the current run from the accepted prefix on reload. This buffer adds to network delay. Surrender, a missed submission deadline or a disconnect lasting beyond the grace period forfeits the turn for zero points.
-- **Recovery** preserves the server clock. The active player has up to 15 seconds to reconnect, subject to the turn deadline. Missing inputs during a reload cannot be recovered. The server allows five seconds for final submission after play stops. A connected participant can inherit hosting after 15 seconds of host absence. Play Again returns the same roster to the lobby and clears readiness. Verified results remain in Fan Passport through rematches.
+- **Recovery** preserves the server clock. The active player has up to 15 seconds to reconnect, subject to the turn deadline. Missing inputs during a reload cannot be recovered. The server allows five seconds for final submission after play stops. A connected participant can inherit hosting after 15 seconds of host absence. In two-player rooms, either player can press Play Again to return both to the lobby of the same room with scores, rounds and game picks cleared. Whoever pressed it is marked ready. Verified results remain in Fan Passport through rematches.
 
 ### Invitations, recovery and fixes
 

@@ -92,8 +92,9 @@ try {
   await guest.waitForURL(online);
   await third.reload();
   await third.getByText("Invitation invalid or expired.").waitFor();
-  await host.goto(server.url + "/#arena");
+  await host.goto(online);
   await click(host, "Create Invitation Link");
+  await click(host, "Flexible Room");
   await click(host, "Create Room");
   const first = await host.getByLabel("Invitation link").inputValue();
   await host.reload();
@@ -112,10 +113,11 @@ try {
     await host.getByLabel("Invitation link").inputValue(),
     second,
   );
-  await host.goto(server.url + "/#arena");
+  await host.goto(online);
   await click(host, "Create Invitation Link");
+  await click(host, "Flexible Room");
   await click(host, "Create Room");
-  const rival = await host.getByLabel("Invitation link").inputValue();
+  const matchLink = await host.getByLabel("Invitation link").inputValue();
   await guest.goto(online);
   await click(guest, "Create Invitation Link");
   await click(guest, "Flexible Room");
@@ -125,7 +127,7 @@ try {
   await third.getByLabel("Nickname").fill("Sky");
   await click(third, "Join Room");
   await guest.getByText("Sky", { exact: true }).waitFor();
-  await guest.goto(rival);
+  await guest.goto(matchLink);
   await third.getByText("Host", { exact: true }).waitFor();
   await third.getByText("Sol", { exact: true }).waitFor({ state: "hidden" });
   await host.getByText("Sol", { exact: true }).waitFor();
@@ -134,9 +136,9 @@ try {
   await click(host, "Ready");
   for (let i = 0; i < 3; i++) await click(host, "Spin Wheel");
   await click(host, "Start Match");
-  await third.goto(rival);
+  await third.goto(matchLink);
   await third.getByText("This competition has started.").waitFor();
-  await guest.goto(rival);
+  await guest.goto(matchLink);
   await guest.getByText("Watch Live", { exact: false }).waitFor();
   console.log(
     "Link validation, expiry, duplicate nickname, host transfer, full, started, re-entry passed",

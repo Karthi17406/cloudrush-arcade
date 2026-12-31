@@ -1092,8 +1092,6 @@ async function pickLineup(host, path, state) {
 
 for (const [format, sizes] of Object.entries({
   flexible: [2, 3, 4, 5, 7, 8, 16],
-
-  rival: [2],
 })) {
   for (const size of sizes)
     test(
@@ -1139,8 +1137,22 @@ for (const [format, sizes] of Object.entries({
             await act(outsider, "join", {}, 409);
             await outsider.send("invitation/" + room.code, undefined, 409);
           }
-          if (i) state = await act(host, "reveal", { rev: state.rev });
-          expect(state.phase).toBe("ready");
+          const automatic = size === 2 && i > 0;
+          if (automatic) {
+            // The server starts later games for a pair, exactly once.
+            await act(host, "reveal", { rev: state.rev }, 409);
+            now = state.nextAt - 1;
+            await Promise.all(entrants.map((u) => act(u, "watch")));
+            eventRouter.tickChampionships();
+            expect((await view()).phase).toBe("break");
+            now += 1;
+            eventRouter.tickChampionships();
+            state = await view();
+            const { id } = state.current;
+            eventRouter.tickChampionships();
+            expect((await view()).current.id).toBe(id);
+          } else if (i) state = await act(host, "reveal", { rev: state.rev });
+          expect(state.phase).toBe(automatic ? "live" : "ready");
           expect(state.current.config.game).toBe(state.lineup[i]);
           await act(host, "spin", { rev: state.rev }, 409);
           eventRouter.tickChampionships();
@@ -1150,7 +1162,9 @@ for (const [format, sizes] of Object.entries({
           const attempts = await Promise.all(
             ids.map(async (pid) => {
               const user = users.get(pid),
-                snapshot = await act(user, "ready", { round: id });
+                snapshot = await act(user, automatic ? "watch" : "ready", {
+                  round: id,
+                });
               expect(snapshot.current.config).toEqual(config);
               return { user, attemptId: snapshot.current.attempt };
             }),
@@ -1158,9 +1172,11 @@ for (const [format, sizes] of Object.entries({
           expect(new Set(attempts.map((x) => x.attemptId)).size).toBe(
             ids.length,
           );
-          const live = await act(host, "launch", { rev: state.rev });
+          const live = automatic
+            ? state
+            : await act(host, "launch", { rev: state.rev });
           const batches =
-            config.game === "cloudfall"
+            config.game === "cloudfall" && !config.turnBased
               ? [
                   {
                     inputs: Array(575).fill(49),
@@ -1183,12 +1199,19 @@ for (const [format, sizes] of Object.entries({
             );
           }
           state = await view();
+          if (size === 2) {
+            expect(state.phase).toBe(i === 2 ? "podium" : "break");
+            expect(Object.keys(state.rounds[i].results)).toHaveLength(2);
+            expect(state[i === 2 ? "resultsAt" : "nextAt"]).toBeGreaterThan(
+              now,
+            );
+          }
           expect(state.rounds).toHaveLength(i + 1);
           expect(state.rounds[i].winners.length).toBe(1);
           expect(
             (await attempts[0].user.send("stats")).verified[0],
           ).toMatchObject({
-            mode: format === "rival" ? "rival-arena" : "championship",
+            mode: "championship",
             sessionId: id,
             normalizedScore: state.rounds[i].results[ids[0]].points,
           });
@@ -1201,7 +1224,7 @@ for (const [format, sizes] of Object.entries({
             );
         }
         expect(state.phase).toBe("podium");
-        if (size === 2 && format === "flexible") {
+        if (size === 2) {
           expect(state.isDraw).toBe(true);
           expect(state.champion).toBeUndefined();
           for (const user of entrants) {
@@ -1215,11 +1238,6 @@ for (const [format, sizes] of Object.entries({
           expect(state.champion).toBe(
             state.players.find((p) => p.lot === 1).id,
           );
-        }
-        if (format === "rival") {
-          state = await act(host, "rematch", { rev: state.rev });
-          expect(state.lineup).toEqual([]);
-          expect(state.rounds).toEqual([]);
         }
       },
       90000,
@@ -1247,7 +1265,12 @@ test("invitation seating, host transfer, expiry and active lobby conflicts", asy
   expect(room.code).toBe(repeated.code);
   const url = "cup/" + room.code + "/",
     check = "invitation/" + room.code;
-  const spare = await other.send("cup", { private: true, format: "rival" });
+  await other.send("cup", { private: true, format: "rival" }, 400);
+  const spare = await other.send("cup", {
+    private: true,
+    format: "fixed",
+    size: 2,
+  });
   expect((await other.send(check)).member).toBe(false);
   const joined = await other.send(url + "join", {});
   await extra.send("invitation/" + spare.code, undefined, 404);
@@ -1347,6 +1370,20 @@ for (const size of [2, 4, 8])
               expect(saved.standing).toEqual(data.standing);
               expect(saved.rev).toBe(data.rev);
             }
+          } else if (final && size === 2 && count % 2 === 0) {
+            // Both players finished this game, so both see it before the next.
+            expect(data.phase).toBe("break");
+            expect(data.current).toBeNull();
+            expect(
+              Object.keys(data.turn.rows[count / 2 - 1].results),
+            ).toHaveLength(2);
+            expect(data.rounds).toHaveLength(count / 2);
+            await act(active, "finish", body, 403);
+            await stop();
+            await start();
+            expect((await act(watcher, "watch")).rounds).toEqual(data.rounds);
+            now = data.nextAt;
+            for (const pid of ids) await act(pid, "watch");
           } else if (final) {
             expect(data.phase).toBe("replay");
             expect(data.current.results[active].score).toBeGreaterThanOrEqual(
@@ -1381,7 +1418,7 @@ for (const size of [2, 4, 8])
       }
       expect(order).toEqual(
         size === 2
-          ? [ids[0], ids[0], ids[0], ids[1], ids[1], ids[1]]
+          ? [ids[0], ids[1], ids[0], ids[1], ids[0], ids[1]]
           : size === 4
             ? [...ids, ...ids.slice(0, 2)]
             : [...ids, ...ids.slice(0, 4), ...ids.slice(0, 2)],
@@ -1405,23 +1442,29 @@ for (const size of [2, 4, 8])
       const admin = (await act(ids[0], "watch")).hostId;
       if (size === 2) {
         for (const pid of ids) await act(pid, "watch");
-        await act(
+        const next = await act(
           ids.find((pid) => pid !== admin),
           "rematch",
         );
+        expect(next).toMatchObject({
+          code: room.code,
+          phase: "lobby",
+          rounds: [],
+          lineup: [],
+          standing: [],
+          current: null,
+        });
+        expect(next.turn).toBeUndefined();
+      } else {
+        const next = await users
+          .get(admin)
+          .send("cup/" + room.code + "/rematch", { rev: (await view()).rev });
+        expect(next).toMatchObject({ phase: "lobby", size, rounds: [] });
+        expect(next.code).not.toBe(room.code);
+        expect(next.turn).toBeUndefined();
+        expect((await view()).phase).toBe("ended");
+        expect((await view()).standing).toEqual(state.standing);
       }
-      const response = await users
-        .get(admin)
-        .send("cup/" + room.code + "/rematch", { rev: (await view()).rev });
-      const next =
-        size === 2
-          ? await host.send("cup/" + response.destination + "/watch", {})
-          : response;
-      expect(next).toMatchObject({ phase: "lobby", size, rounds: [] });
-      expect(next.code).not.toBe(room.code);
-      expect(next.turn).toBeUndefined();
-      expect((await view()).phase).toBe("ended");
-      expect((await view()).standing).toEqual(state.standing);
       expect((await host.send("stats")).verified).toEqual(verified);
       await host.send("cup", { private: true, format: "fixed", size });
       expect((await host.send("stats")).verified).toEqual(verified);
@@ -1494,17 +1537,27 @@ test("Fixed hosts migrate, absent turns expire and a surrender locks the active 
   expect(state.current.results[first.id].reason).toBe("disconnected");
   now += 2200;
   eventRouter.tickChampionships();
-  state = await a.send(path + "watch", {});
+  state = await b.send(path + "watch", {});
+  expect(state.turn.active).toBe(second.id);
   now = state.current.start;
   eventRouter.tickChampionships();
   const body = { attemptId: state.current.attempt };
-  await b.send(path + "surrender", body, 409);
-  const locked = await a.send(path + "surrender", body);
-  expect(locked.current.results[first.id].reason).toBe("surrender");
   await a.send(path + "surrender", body, 409);
-  now += 2200;
+  const locked = await b.send(path + "surrender", body);
+  expect(locked.phase).toBe("break");
+  expect(locked.rounds[0].results[second.id].reason).toBe("surrender");
+  await b.send(path + "surrender", body, 409);
+  // The next game waits for an absent player, but not forever.
+  now = locked.nextAt + 9000;
+  await a.send(path + "watch", {});
+  eventRouter.tickChampionships();
+  expect((await a.send(path + "watch", {})).phase).toBe("break");
+  now = locked.nextAt + 30000;
   eventRouter.tickChampionships();
   state = await a.send(path + "watch", {});
+  expect(state.turn).toMatchObject({ active: first.id, game: 1 });
+  now = state.current.start;
+  eventRouter.tickChampionships();
   now = state.current.start + deadline(state.current.config) + 5001;
   eventRouter.tickChampionships();
   expect(
@@ -1512,7 +1565,7 @@ test("Fixed hosts migrate, absent turns expire and a surrender locks the active 
   ).toBe("timeout");
   // All remaining players fail to return.
   for (let i = 0; i < 6; i++) {
-    now += 2200;
+    now += 40000;
     eventRouter.tickChampionships();
     state = await a.send("display/" + room.display);
     if (!state.current) break;
@@ -1706,64 +1759,163 @@ for (const scenario of [
       await friend.send(path + "watch", {});
       expect((await host.send(path + "watch", {})).opponent).toBe("online");
     }
-    await Promise.all([
-      host.send(path + "rematch", {}),
-      friend.send(path + "rematch", {}),
-    ]);
-    const { destination } = await host.send(path + "watch", {});
-    expect((await friend.send(path + "rematch", {})).destination).toBe(
-      destination,
-    );
-    const lobby = "cup/" + destination + "/";
-    const fresh = await host.send(lobby + "watch", {});
+    // Simultaneous clicks reset the room once and mark both players ready.
+    if (scenario === "both ready") {
+      await Promise.all([
+        host.send(path + "rematch", {}),
+        friend.send(path + "rematch", {}),
+      ]);
+    } else {
+      const reset = await friend.send(path + "rematch", {});
+      expect(reset.code).toBe(room.code);
+      expect(reset.readyCount).toBe(1);
+      const seen = await host.send(path + "watch", {});
+      expect(seen.phase).toBe("lobby");
+      expect(seen.players.map((p) => p.ready)).toEqual([false, true]);
+      await host.send(path + "checkin", {});
+    }
+    const fresh = await host.send(path + "watch", {});
     expect(fresh).toMatchObject({
+      id: room.id,
+      code: room.code,
+      phase: "lobby",
       hostId: owner.id,
-      readyCount: 0,
+      readyCount: 2,
       rounds: [],
       lineup: [],
       standing: [],
       current: null,
     });
+    expect(fresh.champion).toBeUndefined();
     expect(fresh.players).toHaveLength(2);
-    expect((await host.send(lobby + "checkin", {})).phase).toBe("lobby");
+    expect(await host.send("cups")).toHaveLength(1);
     if (scenario === "reconnect") {
       now += 9000;
-      expect((await friend.send(lobby + "checkin", {})).phase).toBe("lobby");
-      await host.send(lobby + "watch", {});
-      await host.send(lobby + "checkin", {});
-    } else await friend.send(lobby + "checkin", {});
-    const started = await host.send(lobby + "watch", {});
+      expect((await host.send(path + "watch", {})).readyCount).toBe(0);
+      for (const user of [host, friend]) await user.send(path + "checkin", {});
+    }
+    const begin = async () => {
+      const rev = await pickLineup(
+        host,
+        path,
+        await host.send(path + "watch", {}),
+      );
+      return host.send(path + "start", { rev });
+    };
+    const started = await begin();
     expect(started.phase).toBe("reveal");
     expect(new Set(started.lineup).size).toBe(3);
-    expect((await friend.send(lobby + "watch", {})).current.id).toBe(
+    expect((await friend.send(path + "watch", {})).current.id).toBe(
       started.current.id,
     );
     if (scenario === "both ready") {
-      let currentRoom = destination;
       for (let match = 0; match < 2; match++) {
-        const route = "cup/" + currentRoom + "/";
         for (let i = 0; i < 6; i++) {
-          const user = i < 3 ? host : friend;
-          const state = await user.send(route + "watch", {});
+          const user = i % 2 ? friend : host;
+          const state = await user.send(path + "watch", {});
+          expect(state.turn.game).toBe(Math.floor(i / 2));
           now = state.current.start;
           eventRouter.tickChampionships();
           for (const player of [host, friend])
-            await player.send(route + "watch", {});
-          await user.send(route + "surrender", {
+            await player.send(path + "watch", {});
+          const after = await user.send(path + "surrender", {
             attemptId: state.current.attempt,
           });
-          now += 2200;
+          now = after.nextAt ?? now + 2200;
+          for (const player of [host, friend])
+            await player.send(path + "watch", {});
           eventRouter.tickChampionships();
         }
-        const done = await host.send(route + "watch", {});
+        const done = await host.send(path + "watch", {});
         expect(done.phase).toBe("podium");
         expect(done.rounds).toHaveLength(3);
-        await host.send(route + "rematch", {});
-        const next = await friend.send(route + "rematch", {});
-        expect(next.destination).not.toBe(currentRoom);
-        currentRoom = next.destination;
-        for (const user of [host, friend])
-          await user.send("cup/" + currentRoom + "/checkin", {});
+        for (const user of match ? [friend, host] : [host, friend])
+          expect((await user.send(path + "rematch", {})).code).toBe(room.code);
+        await begin();
       }
+      // A late click cannot reset a match that is already running.
+      await host.send(path + "rematch", {}, 409);
+      await friend.send(path + "rematch", {}, 403);
     }
   });
+
+test("Flexible pairs resume after a refresh, wait for absences and keep history through Play Again", async () => {
+  const host = client(),
+    friend = client(),
+    outsider = client();
+  const a = (await host.send("profile", profile)).player.id;
+  const b = (await friend.send("profile", { ...profile, name: "Pilot" })).player
+    .id;
+  await outsider.send("profile", { ...profile, name: "Guest" });
+  const room = await host.send("cup", { private: true, format: "flexible" });
+  const path = "cup/" + room.code + "/";
+  await friend.send(path + "join", {});
+  const rev = await pickLineup(host, path, await host.send(path + "watch", {}));
+  for (const user of [host, friend]) await user.send(path + "checkin", {});
+  let state = await host.send(path + "start", { rev });
+  for (const user of [host, friend])
+    await user.send(path + "ready", { round: state.current.id });
+  state = await host.send(path + "launch", { rev: state.rev });
+  for (let game = 0; game < 3; game++) {
+    const { config, start: origin } = state.current;
+    for (const [i, user] of [host, friend].entries()) {
+      const attemptId = (await user.send(path + "watch", {})).current.attempt;
+      const batches = replayBatches(config, !!i);
+      for (const { at, inputs, final, ms } of batches) {
+        now = origin + ms;
+        const body = { attemptId, config, inputs, at };
+        const data = await user.send(path + (final ? "finish" : "input"), body);
+        if (!at && !final) {
+          // A refreshed player gets their own run back. Nobody else does.
+          const own = await user.send(path + "watch", {});
+          expect(own.current.samples).toEqual(inputs);
+          const other = await (i ? host : friend).send(path + "watch", {});
+          expect(other.current.samples).toEqual([]);
+          expect(
+            (await outsider.send("display/" + room.display)).current.samples,
+          ).toBeUndefined();
+        }
+        if (final && !i) {
+          // The next game never starts while one player is still playing.
+          expect(data.phase).toBe("live");
+          expect(data.current.results[a].score).toBeGreaterThanOrEqual(0);
+          await user.send(path + "finish", body, 409);
+          now += 1;
+        }
+        if (final && i) await user.send(path + "finish", body, 403);
+      }
+    }
+    state = await host.send(path + "watch", {});
+    expect(state.rounds).toHaveLength(game + 1);
+    if (game === 2) break;
+    expect(state.phase).toBe("break");
+    // The other player is offline when the next game would start.
+    now = state.nextAt + 60000;
+    await host.send(path + "watch", {});
+    eventRouter.tickChampionships();
+    expect((await host.send(path + "watch", {})).phase).toBe("break");
+    await stop();
+    await start();
+    await friend.send(path + "watch", {});
+    eventRouter.tickChampionships();
+    const views = await Promise.all(
+      [host, friend].map((user) => user.send(path + "watch", {})),
+    );
+    expect(views.map((v) => v.phase)).toEqual(["live", "live"]);
+    expect(views[0].current.id).toBe(views[1].current.id);
+    expect(views[0].current.start).toBe(views[1].current.start);
+    state = views[0];
+  }
+  expect(state.phase).toBe("podium");
+  const before = [];
+  for (const user of [host, friend])
+    before.push((await user.send("stats")).verified);
+  expect(before.map((x) => x.length)).toEqual([3, 3]);
+  await friend.send(path + "watch", {});
+  const reset = await friend.send(path + "rematch", {});
+  expect(reset).toMatchObject({ code: room.code, phase: "lobby", rounds: [] });
+  expect(reset.players.map((p) => p.id)).toEqual([a, b]);
+  for (const [i, user] of [host, friend].entries())
+    expect((await user.send("stats")).verified).toEqual(before[i]);
+  await outsider.send(path + "join", {}, 409);
+});

@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { competitionRules } from "./competition.mjs";
 
+// How long both players see a finished game before the next screen.
+export const INTERMISSION = 7000;
+const FINAL_REVEAL = 5000;
+// An absent player gets this long to return before their turn starts anyway.
+const RETURN_GRACE = 30000;
 export const rulesFor = (e) => e.draw?.[e.turn?.game ?? e.rounds.length];
 export function startTurns(e, now) {
   const ids = e.players.map((p) => p.id);
@@ -25,7 +30,8 @@ function schedule(e, now, tie = false) {
   const t = e.turn;
   const cumulative = e.size === 2 && !tie;
   const games = cumulative ? [0, 1, 2] : [tie ? e.draw.length - 1 : t.level];
-  t.queue = t.field.flatMap((id) => games.map((game) => ({ id, game })));
+  // Everyone completes a game before the next one starts.
+  t.queue = games.flatMap((game) => t.field.map((id) => ({ id, game })));
   t.tie = tie;
   t.rows = games.map((game) => ({
     id: randomUUID(),
@@ -59,6 +65,33 @@ function next(e, now) {
   e.phase = "reveal";
   e.rev++;
 }
+// Hold both players on the results of the game they just completed. A single
+// server timestamp starts the next game, so clients never advance on their own.
+export function intermission(e, now) {
+  e.current = null;
+  e.nextAt = now + INTERMISSION;
+  e.phase = "break";
+  e.rev++;
+}
+export function resumeTurns(e, now, everyoneOnline) {
+  if (now < e.nextAt || (!everyoneOnline && now < e.nextAt + RETURN_GRACE))
+    return;
+  delete e.nextAt;
+  next(e, now);
+}
+// The match result is final here. Clients show the last game until resultsAt.
+export function holdFinalGame(e, now) {
+  e.resultsAt = now + FINAL_REVEAL;
+}
+// True once every player has a result for the game of the active turn.
+export function gameComplete(e) {
+  const t = e.turn;
+  return (
+    e.size === 2 &&
+    !t.tie &&
+    t.field.every((id) => t.rows[t.game].results[id] || e.current.results[id])
+  );
+}
 // A two-seat match ends on the sixth accepted result, before bracket seeding.
 export function finishMatch(e) {
   const t = e.turn;
@@ -89,9 +122,20 @@ export function finishTurn(e, now) {
     id = t.active;
   const row = t.rows[e.size === 2 && !t.tie ? t.game : 0];
   row.results[id] = e.current.results[id];
-  if (t.queue.length) return next(e, now);
-  e.rounds.push(...t.rows);
-  if (e.size === 2) return finishMatch(e);
+  // Publish each two-player game as soon as both results are in.
+  if (e.size === 2 && !t.tie)
+    e.rounds = t.rows.filter((x) => t.field.every((pid) => x.results[pid]));
+  if (t.queue.length) {
+    // Matches saved by an older server may still have both orders in the queue.
+    if (gameComplete(e) && t.queue[0].game !== t.game)
+      return intermission(e, now);
+    return next(e, now);
+  }
+  if (e.size !== 2 || t.tie) e.rounds.push(...t.rows);
+  if (e.size === 2) {
+    holdFinalGame(e, now);
+    return finishMatch(e);
+  }
   const value = (id) => row.results[id].score;
   const compare = (a, b) =>
     value(b) - value(a) ||

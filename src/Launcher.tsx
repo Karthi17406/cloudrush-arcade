@@ -39,7 +39,7 @@ function Crest({ kind }: { kind: number }) {
               d="M23 19L26 16H39L41 19ZM55 19L57 16H70L73 19Z"
             />
           </>
-        ) : kind === 1 ? (
+        ) : (
           <>
             <path d="M24 12H72L69 36Q66 54 53 58V66L63 72H33L43 66V58Q30 54 27 36Z M48 20L44 29L34 30L42 37L40 47L48 42L56 47L54 37L62 30L52 29Z M29 76H67L71 85H25Z" />
             {[1, -1].map((s) => (
@@ -51,16 +51,6 @@ function Crest({ kind }: { kind: number }) {
             ))}
             <path fill="#fff8" d="M24 12H72L71 16H25ZM28 18L31 36L34 18Z" />
           </>
-        ) : (
-          [1, -1].map((s) => (
-            <g key={s} transform={"translate(48) scale(" + s + " 1)"}>
-              <path d="M-37 10L-20 16L-1 38L-10 47L-32 27Z M12 54L17 48L24 56L33 49L37 54L13 78L8 73L16 64L9 57Z M24 71L31 64L40 74L33 81Z" />
-              <path fill="white" d="M-37 10L-5 42L-1 38L-20 16Z" />
-            </g>
-          ))
-        )}
-        {kind === 2 && (
-          <path d="M20 68L65 20L75 30L30 78Z" transform="translate(0 -10)" />
         )}
       </g>
     </svg>
@@ -69,7 +59,6 @@ function Crest({ kind }: { kind: number }) {
 const experiences = [
   ["Endless Arcade", "games"],
   ["Championship", "championship"],
-  ["Rival Arena", "arena"],
 ] as const;
 const shortcuts = [
   ["Watch Live", "spectator", MonitorPlay],

@@ -74,7 +74,7 @@ try {
     if (await pages[0].locator(".turn-results").count()) break;
     await Promise.all(
       pages.map((p) =>
-        p.locator(".turn-view,.turn-player,.turn-wait").first().waitFor(),
+        p.locator(".turn-view,.turn-player,[data-waiting]").first().waitFor(),
       ),
     );
     const active = (
@@ -87,7 +87,8 @@ try {
     order.push(i);
     const game = await p.locator(".heat-play").getAttribute("data-game");
     console.log(n, i, game);
-    if (size === 2 && n <= 6) assert.equal(game, picks[(n - 1) % 3]);
+    if (size === 2 && n <= 6)
+      assert.equal(game, picks[Math.floor((n - 1) / 2)]);
     if (n === 2) {
       await p.reload();
       await p.locator('.turn-player[data-turn="2"]').waitFor();
@@ -110,14 +111,43 @@ try {
       await p.keyboard.up("ArrowUp");
       await p.keyboard.up("ArrowRight");
     }
-    if (size === 2 && n >= 4) {
-      if (n === 4) await watcher.reload();
-      await watcher
-        .getByText(
-          "Waiting for your opponent to complete the remaining games...",
-        )
-        .waitFor();
-      await p.locator(".turn-player").waitFor({ state: "detached" });
+    // Both players see the same result, then move on together.
+    const compare = async () => {
+      const result = n / 2;
+      const seen = await Promise.all(
+        pages.map(async (page) => {
+          await page.locator('[data-result="' + result + '"]').waitFor();
+          await page.getByText("Game completed! 🎉").waitFor();
+          await page
+            .getByText(
+              result === 3
+                ? "Final results are loading..."
+                : "Next game is loading...",
+            )
+            .waitFor();
+          return [
+            await page.locator(".match-result h1").innerText(),
+            ...(await page.locator(".score-value").allInnerTexts()),
+          ];
+        }),
+      );
+      assert.deepEqual(seen[0], seen[1]);
+      const [title, ...scores] = seen[0];
+      assert.equal(/TIE/i.test(title), scores[0] === scores[1]);
+      console.log("game", result, seen[0]);
+      await pages[1].reload();
+      await pages[1].locator('[data-result="' + result + '"]').waitFor();
+      await pages[0].waitForTimeout(700);
+      for (const [i, page] of pages.entries())
+        await page.screenshot({
+          path: "test-results/game-" + result + "-" + i + ".png",
+        });
+    };
+    if (size === 2 && n === 6) {
+      await watcher.reload();
+      await watcher.getByText(/^Waiting for Player1 to finish/).waitFor();
+      await watcher.screenshot({ path: "test-results/waiting.png" });
+      await compare();
       continue;
     }
     assert.equal(
@@ -133,10 +163,15 @@ try {
     if (n === 1) await watcher.waitForTimeout(350);
     if (n === 1 || game === "cloudslice" || n === 3)
       await watcher.screenshot({ path: "test-results/turns-" + size + ".png" });
+    if (size === 2 && n % 2 === 0) {
+      await compare();
+      continue;
+    }
     await watcher.locator('[data-phase="replay"]').waitFor();
     const score = await watcher.locator(".arena-live strong").innerText();
-    if (size !== 2 || n !== 3)
-      assert.equal(await p.locator(".arena-live strong").innerText(), score);
+    // After their last run the first player waits for the opponent's score.
+    if (size === 2 && n === 5) await p.locator('[data-waiting="3"]').waitFor();
+    else assert.equal(await p.locator(".arena-live strong").innerText(), score);
     console.log("result", score);
     await pages[0]
       .locator(".turn-view,.turn-player")
@@ -144,7 +179,7 @@ try {
       .waitFor({ state: "detached" });
   }
   for (const p of pages) await p.locator(".turn-results").waitFor();
-  if (size === 2) assert.deepEqual(order, [0, 0, 0, 1, 1, 1]);
+  if (size === 2) assert.deepEqual(order, [0, 1, 0, 1, 0, 1]);
   assert.ok(order.length >= (size === 2 ? 6 : size * 2 - 2));
   assert.equal(
     new Set(
@@ -161,27 +196,35 @@ try {
     assert.equal(await pages[1].locator(".turn-table tbody td").count(), 8);
   }
   await pages[0].waitForTimeout(1000);
-  await pages[0].screenshot({ path: "test-results/podium-" + size + ".png" });
-  // Both players opt in before moving to a fresh session.
+  for (const [i, p] of pages.slice(0, 2).entries())
+    await p.screenshot({
+      path: "test-results/podium-" + size + (i ? "-mobile" : "") + ".png",
+      fullPage: true,
+    });
   const [host, guest] = pages;
   const finished = host.url();
-  await host
-    .getByRole("button", { name: "Play Again", exact: true })
-    .dblclick();
   if (size === 2) {
-    await host.getByText("Waiting for your opponent to play again…").waitFor();
-    await click(guest, "Play Again");
-  }
-  await host.locator(".private-room").waitFor();
-  assert.notEqual(host.url(), finished);
-  if (size === 2) {
-    await guest.locator(".private-room").waitFor();
-    assert.equal(guest.url(), host.url());
+    // Either player returns both to the same room.
+    await click(guest, "Play Again 🔄");
+    for (const p of pages) await p.locator(".private-room").waitFor();
+    assert.equal(host.url(), finished);
     assert.equal(await host.locator(".roster .face").count(), 2);
+    await host.getByText("0/3 Games Selected").waitFor();
+    await guest.getByRole("button", { name: "Ready ✓" }).waitFor();
+    await host.screenshot({ path: "test-results/rematch.png" });
     await click(host, "Ready");
-    await click(guest, "Ready");
+    for (let i = 1; i <= 3; i++) {
+      await click(host, "Spin Wheel");
+      await guest.getByText(i + "/3 Games Selected").waitFor();
+    }
+    await click(host, "Start Match");
     for (const p of pages) await p.locator('[data-turn="1"]').first().waitFor();
   } else {
+    await host
+      .getByRole("button", { name: "Play Again", exact: true })
+      .dblclick();
+    await host.locator(".private-room").waitFor();
+    assert.notEqual(host.url(), finished);
     const nextLink = await host.getByLabel("Invitation link").inputValue();
     assert.notEqual(nextLink, link);
     assert.equal(await host.locator(".roster .face").count(), 1);

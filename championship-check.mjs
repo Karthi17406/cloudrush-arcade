@@ -12,11 +12,11 @@ if (/^(?:2|private[248])$/.test(process.argv[2] ?? "")) {
 }
 const format = process.argv[2] || "8",
   flex = format.startsWith("flex"),
-  rival = format === "rival",
-  privateRoom = flex || rival || format === "2" || format.startsWith("private"),
+  pair = format === "flex2",
+  privateRoom = flex || format === "2" || format.startsWith("private"),
   demo = format === "demo",
-  size = demo ? 1 : rival ? 2 : +format.replace(/private|flex/, ""),
-  rounds = flex || rival ? 3 : privateRoom ? Math.log2(size) : 5;
+  size = demo ? 1 : +format.replace(/private|flex/, ""),
+  rounds = flex ? 3 : privateRoom ? Math.log2(size) : 5;
 process.env.ARENA_KEY = randomUUID();
 const dir = "test-results/cup-" + format,
   server = await startServer(),
@@ -95,23 +95,16 @@ try {
     host = pages[0],
     both = (fn) => Promise.all(pages.map(fn));
   await host.goto(
-    server.url +
-      (rival
-        ? "/#arena"
-        : privateRoom
-          ? "/#championship/online"
-          : "/#organizer"),
+    server.url + (privateRoom ? "/#championship/online" : "/#organizer"),
   );
   if (demo) await click(host, "Judge demo • Play with 7 bots");
   else if (privateRoom) {
     await host.getByText("Create Invitation Link").waitFor();
     await shot(host, "home");
     await click(host, "Create Invitation Link");
-    if (!rival) {
-      await shot(host, "formats");
-      await click(host, flex ? "Flexible Room" : "Fixed Tournament");
-      if (!flex) await click(host, String(size));
-    }
+    await shot(host, "formats");
+    await click(host, flex ? "Flexible Room" : "Fixed Tournament");
+    if (!flex) await click(host, String(size));
     assert.deepEqual(
       await (await host.request.get(server.url + "/arena/cups")).json(),
       [],
@@ -134,9 +127,7 @@ try {
       pages.slice(1).map(async (p, i) => {
         if (i) await p.goto(url);
         else {
-          await p.goto(
-            server.url + (rival ? "/#arena" : "/#championship/online"),
-          );
+          await p.goto(server.url + "/#championship/online");
           await click(p, "Join via Invitation Link");
           await p.getByLabel("Invitation link").fill(url);
           await click(p, "Join Room");
@@ -186,7 +177,7 @@ try {
     });
   await host
     .getByRole("button", {
-      name: rival || flex ? "Start Match" : "Start Championship",
+      name: flex ? "Start Match" : "Start Championship",
     })
     .waitFor();
   await host
@@ -231,30 +222,46 @@ try {
         await phase(host, "wheel");
         await shot(host, "wheel");
       }
-    } else if (privateRoom) await click(host, "Next Game");
+    } else if (privateRoom && !pair) await click(host, "Next Game");
     if (!privateRoom) {
       await click(host, "Spin the Wheel");
       await phase(watch, "reveal");
       await shot(watch, "reveal-" + round);
     }
-    await phase(host, "ready");
-    const game = await host.locator(".feature9 .caption").innerText();
+    // Two-player rooms continue on the server clock after the first game.
+    const automatic = pair && round > 0;
+    let game;
+    const playing = [];
+    if (automatic) {
+      await both((p) =>
+        p.locator(".cf, .heat-play").first().waitFor({ timeout: 16000 }),
+      );
+      const state = await (
+        await watch.request.get(
+          server.url + "/arena/display/" + display.split("/").pop(),
+        )
+      ).json();
+      game = state.current.config.game.toUpperCase().replace("-", " ");
+      playing.push(...pages);
+    } else {
+      await phase(host, "ready");
+      game = await host.locator(".feature9 .caption").innerText();
+      await both(async (p) => {
+        await phase(p, "ready");
+        assert.equal(await p.locator(".feature9 .caption").innerText(), game);
+        if (await p.getByRole("button", { name: "Confirm ready" }).count()) {
+          playing.push(p);
+          await click(p, "Confirm ready");
+        }
+      });
+    }
     games.push(game);
     console.log(format, round, game);
-    const playing = [];
-    await both(async (p) => {
-      await phase(p, "ready");
-      assert.equal(await p.locator(".feature9 .caption").innerText(), game);
-      if (await p.getByRole("button", { name: "Confirm ready" }).count()) {
-        playing.push(p);
-        await click(p, "Confirm ready");
-      }
-    });
     if (!demo)
       assert.equal(
         playing.length,
         privateRoom
-          ? flex || rival
+          ? flex
             ? size
             : size / 2 ** round
           : round < 3
@@ -263,13 +270,20 @@ try {
               ? 4
               : 2,
       );
-    await shot(host, "ready-" + round);
-    await click(host, "Start Round");
+    if (!automatic) {
+      await shot(host, "ready-" + round);
+      await click(host, "Start Round");
+    }
     await phase(watch, "live");
     await shot(watch, "count-" + round);
+    if (pair && round === 1) {
+      // A refresh during a simultaneous game resumes the same run.
+      await pages[1].locator(".heat-play[data-state=run]").waitFor();
+      await pages[1].reload();
+    }
     await Promise.all(
       playing.map(async (p, i) => {
-        if (game.includes("CLOUDFALL")) {
+        if (game.includes("CLOUDFALL") && !pair) {
           await p.locator(".cf[data-page=run]").waitFor();
           await p.keyboard.down(i % 2 ? "ArrowRight" : "ArrowLeft");
         } else {
@@ -280,6 +294,8 @@ try {
             await p.waitForTimeout(300);
             await p.getByLabel("Hit signal").click();
           }
+          if (game.includes("CLOUDFALL"))
+            await p.keyboard.down(i % 2 ? "ArrowRight" : "ArrowLeft");
           if (game.includes("SKYBOUND")) await p.keyboard.down("ArrowUp");
           if (game.includes("CLOUDSLICE"))
             await p.evaluate(() => {
@@ -315,7 +331,7 @@ try {
     assert.equal(
       Object.keys(data.rounds[round].results).length,
       privateRoom
-        ? flex || rival
+        ? flex
           ? size
           : size / 2 ** round
         : round < 3
@@ -333,22 +349,57 @@ try {
           row.total,
           data.rounds.reduce((total, r) => total + r.results[row.id].points, 0),
         );
-      if (round === 2) assert.equal(data.champion, data.standing[0].id);
+      if (round === 2)
+        assert.equal(
+          data.champion,
+          data.isDraw ? undefined : data.standing[0].id,
+        );
+    }
+    if (pair) {
+      const read = async (p) => {
+        await p.locator('[data-result="' + (round + 1) + '"]').waitFor();
+        return [
+          await p.locator(".match-result h1").innerText(),
+          ...(await p.locator(".score-value").allInnerTexts()),
+        ];
+      };
+      const [seen, ...rest] = await Promise.all([...pages, watch].map(read));
+      for (const other of rest) assert.deepEqual(other, seen);
+      console.log(format, "game", round + 1, seen);
     }
     if (round === rounds - 1) {
-      const winner = await watch.locator(".podium9 b").innerText();
+      const title = pair ? ".turn-results h1" : ".podium9 b";
+      const winner = await watch.locator(title).innerText();
       console.log(format, games, "champion", winner);
       await both(async (p) =>
-        assert.equal(await p.locator(".podium9 b").innerText(), winner),
+        assert.equal(await p.locator(title).innerText(), winner),
       );
       await host.reload();
       await phase(host, "podium");
-      assert.equal(await host.locator(".podium9 b").innerText(), winner);
+      assert.equal(await host.locator(title).innerText(), winner);
     }
   }
   assert.equal(new Set(games.slice(0, 3)).size, Math.min(3, rounds));
-  await click(host, "End tournament");
-  await phase(watch, "ended");
+  if (!pair) {
+    await click(host, "End tournament");
+    await phase(watch, "ended");
+  }
+  if (pair) {
+    const finished = host.url();
+    await click(pages[1], "Play Again 🔄");
+    await both((p) => p.locator(".private-room").waitFor());
+    await both(async (p) => assert.equal(p.url(), finished));
+    assert.equal(await host.locator(".roster .face").count(), 2);
+  } else if (privateRoom) {
+    const finished = host.url();
+    await click(host, "Play Again");
+    await host.locator(".private-room").waitFor();
+    assert.notEqual(host.url(), finished);
+    assert.equal(await host.locator(".roster .face").count(), 1);
+    await pages[1].getByText("Join the host's new game").click();
+    await pages[1].locator(".private-room").waitFor();
+    await host.locator(".roster .face").nth(1).waitFor();
+  }
   if (privateRoom) {
     await host.goto(server.url + "/#arena/profile");
     await host
@@ -360,11 +411,7 @@ try {
       await host.request.get(server.url + "/arena/stats")
     ).json();
     assert.ok(verified.length >= 1);
-    assert.ok(
-      verified.every(
-        (x) => x.mode === (rival ? "rival-arena" : "championship"),
-      ),
-    );
+    assert.ok(verified.every((x) => x.mode === "championship"));
     await host
       .locator(".arcade-history")
       .getByText("Verified matches")

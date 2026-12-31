@@ -172,8 +172,8 @@
 }
 .cloudrush-landing .rush nav {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(100%, clamp(490px, 68vh, 790px));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, clamp(330px, 46vh, 530px));
   margin: 0 auto;
   gap: var(--gap);
 }
@@ -183,9 +183,6 @@
 }
 .rush-slot:nth-child(2) {
   animation-delay: 0.18s;
-}
-.rush-slot:nth-child(3) {
-  animation-delay: 0.24s;
 }
 .cloudrush-landing .rush .rush-slot > * {
   width: 100%;

@@ -19,7 +19,7 @@ type Room = { code: string; format: Format };
 const titles = {
   flexible: "Flexible Room",
   fixed: "Fixed Tournament",
-  rival: "Rival Arena",
+  rival: "Previous match",
 };
 const configured = import.meta.env.VITE_FRONTEND_URL;
 function site() {
@@ -101,12 +101,11 @@ export function LinkActions({ code }: { code: string }) {
   );
 }
 export function Invitations({ route }: { route: string }) {
-  const rival = route === "#arena";
   const direct = route === "#join" || route.startsWith("#join/");
   const [step, go] = useState<
     "home" | "choose" | "paste" | "create" | "name" | "opening"
   >(direct ? "opening" : "home");
-  const [format, select] = useState<Format>(rival ? "rival" : "flexible");
+  const [format, select] = useState<Format>("flexible");
   const [size, capacity] = useState(2);
   const [issue, warn] = useState("");
   const creating = useRef(false);
@@ -208,7 +207,7 @@ export function Invitations({ route }: { route: string }) {
             "Create Invitation Link",
             "Create a private room and invite your friends.",
             Send,
-            () => go(rival ? "create" : "choose"),
+            () => go("choose"),
           ],
           [
             "Join via Invitation Link",
@@ -243,17 +242,11 @@ export function Invitations({ route }: { route: string }) {
       <div className="cup-wrap">
         <div className="cup-bar">
           <a
-            href={
-              direct
-                ? "#championship/online"
-                : rival
-                  ? "#competition"
-                  : "#championship"
-            }
+            href={direct ? "#championship/online" : "#championship"}
             onClick={(ev) => {
               if (!direct && step !== "home") {
                 ev.preventDefault();
-                go(step === "create" && !rival ? "choose" : "home");
+                go(step === "create" ? "choose" : "home");
                 edit(false);
                 warn("");
               }
@@ -268,9 +261,7 @@ export function Invitations({ route }: { route: string }) {
           <div className="booth-tag">CloudRush · Online</div>
           <h1>
             {step === "home"
-              ? rival
-                ? "Rival Arena"
-                : "Championship"
+              ? "Championship"
               : step === "choose"
                 ? "Choose a format"
                 : step === "paste"

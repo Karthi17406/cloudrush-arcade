@@ -244,6 +244,8 @@ export function Arcade({ launch }: { launch: (fromSolo?: boolean) => void }) {
   const [fall, openFall] = useState(location.hash === "#cloudfall");
   useEffect(() => {
     const sync = () => {
+      if (location.hash === "#arena")
+        history.replaceState(history.state, "", "#championship/online");
       route(location.hash);
       if (
         location.hash !== "#" + quick.current &&

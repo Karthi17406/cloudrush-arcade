@@ -1,4 +1,13 @@
-import { startTurns, finishTurn, finishMatch, rulesFor } from "./turns.mjs";
+import {
+  startTurns,
+  finishTurn,
+  finishMatch,
+  rulesFor,
+  intermission,
+  resumeTurns,
+  holdFinalGame,
+  gameComplete,
+} from "./turns.mjs";
 import {
   order,
   knockout,
@@ -13,11 +22,7 @@ import { scored, v1 } from "./championship-scoring.mjs";
 import { signalScore, simulation } from "./src/platform/competition.ts";
 import { createRun, step } from "./src/cloudfall/engine.ts";
 
-const roomNames = {
-  rival: "Rival Arena",
-  fixed: "Fixed Tournament",
-  flexible: "Flexible Room",
-};
+const roomNames = { fixed: "Fixed Tournament", flexible: "Flexible Room" };
 const code = () => randomBytes(5).toString("hex").toUpperCase();
 function requireThat(ok, message = "Action unavailable", status = 409) {
   if (!ok) throw Object.assign(new Error(message), { status });
@@ -65,7 +70,15 @@ function stage(e, phase) {
   e.phase = phase;
   e.rev++;
 }
+// Two-player Flexible rooms move through their games together without a host.
+const paired = (e) =>
+  e.private && e.format === "flexible" && !!e.lineup && e.players.length === 2;
+// Phases the server clock advances.
+const running = (e) =>
+  ["live", "reveal", "replay"].includes(e.phase) ||
+  (e.phase === "break" && !!e.nextAt);
 function prepare(e, now) {
+  delete e.nextAt;
   const ids = field(e);
   e.current = {
     id: randomUUID(),
@@ -80,7 +93,7 @@ function prepare(e, now) {
   };
   stage(e, e.lineup ? "ready" : "reveal");
 }
-function advance(e) {
+function advance(e, now) {
   const r = e.current;
   if (!r.ids.every((id) => r.results[id])) return;
   if (e.format === "flexible") {
@@ -107,6 +120,7 @@ function advance(e) {
   e.standing = standings(e);
   if (e.lineup || e.format === "flexible") {
     if (e.rounds.length === 3) {
+      if (paired(e)) holdFinalGame(e, now);
       if (
         e.private &&
         e.format === "flexible" &&
@@ -122,7 +136,8 @@ function advance(e) {
         e.seriesChampion = seriesWinner(e.series);
       }
       stage(e, "podium");
-    } else stage(e, "break");
+    } else if (paired(e)) intermission(e, now);
+    else stage(e, "break");
   } else if (
     e.format === "fixed"
       ? r.winners.length === 1
@@ -288,13 +303,13 @@ export function championship(
           JSON.stringify(record),
         );
       }
-      if (e.size === 2 && !e.turn.queue.length) {
+      if (e.size === 2 && (!e.turn.queue.length || gameComplete(e))) {
         return finishTurn(e, clock());
       }
       r.finalInputs = JSON.parse(data.toString());
       r.until = clock() + 2100;
       stage(e, "replay");
-    } else advance(e);
+    } else advance(e, clock());
   }
   function forfeit(e, reason) {
     const id = e.turn.active;
@@ -311,6 +326,17 @@ export function championship(
     });
   }
   function tick(e, now) {
+    if (e.phase === "break") {
+      const everyone = e.players.every((p) => connected(p, now));
+      if (e.turn) resumeTurns(e, now, everyone);
+      else if (now >= e.nextAt && everyone) {
+        prepare(e, now);
+        e.current.ready = [...e.current.ids];
+        e.current.start = now + 5000;
+        stage(e, "live");
+      }
+      return;
+    }
     if (e.turn) {
       const r = e.current;
       if (e.phase === "reveal" && now >= r.reveal) stage(e, "live");
@@ -349,7 +375,7 @@ export function championship(
   // Sequential turns resume from persisted inputs. Simultaneous rounds require review.
   for (const { state } of db
     .prepare(
-      "SELECT state FROM cups WHERE json_extract(state,'$.phase') IN ('live','reveal','replay')",
+      "SELECT state FROM cups WHERE json_extract(state,'$.phase') IN ('live','reveal','replay') OR (json_extract(state,'$.phase')='break' AND json_extract(state,'$.nextAt') IS NOT NULL)",
     )
     .all()) {
     const e = JSON.parse(state);
@@ -469,6 +495,8 @@ export function championship(
     e.standing = standings(e);
     if (e.lineup) {
       e.draw = e.lineup.map(competitionRules);
+      // Stream inputs so a refresh resumes the run, as Fixed rooms already do.
+      if (paired(e)) e.draw.forEach((config) => (config.turnBased = true));
       if (e.format === "rival")
         e.series ??= newSeries(
           "online",
@@ -520,33 +548,35 @@ export function championship(
     if (existing) return [];
     if (action === "leave") {
       me.departed = true;
-      delete me.again;
       e.rev++;
       save(e);
       return [e];
     }
     me.seen = now;
-    delete me.departed;
-    const missing = availability(e, id, now) === "missing";
     if (action === "rematch") {
-      if (availability(e, id, now) === "online" && !occupiedElsewhere(id, now))
-        me.again = true;
-      if (
-        !e.players.every(
-          (p) =>
-            p.again &&
-            connected(p, now) &&
-            !p.departed &&
-            !occupiedElsewhere(p.id, now),
-        )
-      ) {
-        e.rev++;
-        save(e);
-        return [e];
+      // The other player already returned this room to the lobby.
+      if (e.rematchLobby) me.ready = true;
+      else {
+        delete me.departed;
+        if (
+          availability(e, id, now) === "online" &&
+          !occupiedElsewhere(id, now)
+        ) {
+          const released = e.players.flatMap((p) => releaseSeats(p.id, now));
+          restart(e, id);
+          return [e, ...released];
+        }
       }
-    } else if (!missing || (!e.rematchLobby && occupiedElsewhere(id, now)))
+      e.rev++;
+      save(e);
+      return [e];
+    }
+    delete me.departed;
+    if (
+      availability(e, id, now) !== "missing" ||
+      (!e.rematchLobby && occupiedElsewhere(id, now))
+    )
       return [];
-    const together = action === "rematch";
     const room = createRoom(req, {
       format: e.format,
       size: e.size,
@@ -556,31 +586,64 @@ export function championship(
       games: Object.keys(v1),
       lineup: [],
     });
-    const released = together
-      ? e.players.flatMap((p) => releaseSeats(p.id, now))
-      : e.rematchLobby
-        ? []
-        : releaseSeats(id, now);
-    if (together) {
-      room.owner = e.owner;
-      room.rematchLobby = true;
-      room.players = e.players.map(({ id, name, avatar, color, seen }) => ({
-        id,
-        name,
-        avatar,
-        color,
-        seen,
-        ready: false,
-      }));
-    }
+    const released = e.rematchLobby ? [] : releaseSeats(id, now);
     insertRoom(room);
     e.destinations ??= {};
-    for (const p of room.players) e.destinations[p.id] = room.code;
-    if (!together) me.departed = true;
+    e.destinations[id] = room.code;
+    me.departed = true;
     stage(e, "ended");
     audit(e, id, action);
     save(e);
     return [e, ...released];
+  }
+  // Return a finished pair to the lobby of the same room. Asking to play again
+  // counts as being ready. The other player still confirms before the start.
+  function restart(e, id) {
+    // Turns save their verified results as they finish. Simultaneous rounds only
+    // live in the room, so keep them in player history before clearing it.
+    if (!e.turn)
+      for (const [i, round] of e.rounds.entries())
+        for (const [player, result] of Object.entries(round.results))
+          db.prepare(
+            `INSERT OR IGNORE INTO cup_turn_results
+             SELECT attempt,?,?,?,? FROM cup_replays WHERE round=? AND player=?`,
+          ).run(
+            round.game,
+            e.draw[i].tickRate,
+            round.start,
+            JSON.stringify(result),
+            round.id,
+            player,
+          );
+    for (const key of [
+      "turn",
+      "draw",
+      "issue",
+      "isDraw",
+      "champion",
+      "nextAt",
+      "resultsAt",
+      "spinUntil",
+      "destinations",
+    ])
+      delete e[key];
+    Object.assign(e, {
+      rounds: [],
+      standing: [],
+      voids: [],
+      lineup: [],
+      current: null,
+      rematchLobby: true,
+      touched: clock(),
+    });
+    for (const p of e.players) {
+      p.ready = p.id === id;
+      delete p.departed;
+      delete p.lot;
+    }
+    stage(e, "lobby");
+    audit(e, id, "rematch");
+    save(e);
   }
   // Close a finished match and open a fresh room for its host. Results stay with
   // the old room. Repeated requests return the room that was already opened.
@@ -646,7 +709,7 @@ export function championship(
     for (const key of active) {
       const e = JSON.parse(fetchCup.get(key).state),
         rev = e.rev;
-      if (!["live", "reveal", "replay"].includes(e.phase)) {
+      if (!running(e)) {
         active.delete(key);
         continue;
       }
@@ -657,11 +720,11 @@ export function championship(
         clock() < e.current.start + deadline(e.draw[e.rounds.length]) + 5000
       )
         continue;
-      const before = Object.keys(e.current.results).length;
+      const results = () => Object.keys(e.current?.results ?? {}).length;
+      const before = results();
       const updated = atomic(() => {
         tick(e, clock());
-        if (rev === e.rev && before === Object.keys(e.current.results).length)
-          return false;
+        if (rev === e.rev && before === results()) return false;
         save(e);
         return true;
       });
@@ -742,12 +805,16 @@ export function championship(
       ready: !!(p.bot || p.ready) && connected({ ...p, seen }, now),
     }));
     out.rounds = e.rounds.map(({ attempts, ...round }) => round);
+    if (e.turn) {
+      const { queue, ...visible } = e.turn;
+      out.turn = visible;
+    }
     if (e.current) {
       const { attempts, finalInputs, ...round } = e.current;
-      if (e.turn) {
-        const { queue, ...visible } = e.turn;
-        out.turn = visible;
-        const inputs = finalInputs ?? verifier.samples(attempts[e.turn.active]);
+      const resumable = !e.turn && rulesFor(e).turnBased && attempts[id];
+      if (e.turn || resumable) {
+        const inputs =
+          finalInputs ?? verifier.samples(resumable || attempts[e.turn.active]);
         // A watcher can resume at an accepted offset. Reloads get the full prefix.
         const cursor =
           req.params.action === "watch" && req.body?.round === round.id
@@ -843,7 +910,7 @@ export function championship(
     const format = privateRoom ? req.body.format : undefined;
     if (
       format !== undefined &&
-      (!["flexible", "fixed", "rival"].includes(format) ||
+      (!["flexible", "fixed"].includes(format) ||
         (format === "fixed" && ![2, 4, 8].includes(req.body.size)))
     )
       return res.status(400).json({ error: "Choose a valid format and size." });
@@ -971,13 +1038,13 @@ export function championship(
     try {
       if (
         (pairResult(e) && ["rematch", "new-room", "leave"].includes(action)) ||
-        (e.rematchLobby && action === "new-room")
+        (e.rematchLobby && ["rematch", "new-room"].includes(action))
       ) {
         const released = atomic(() => pairAction(e, req, action));
         released.forEach(changed);
         return res.json(snapshot(e, req));
       }
-      if (action === "rematch" && e.format !== "rival") {
+      if (action === "rematch") {
         const { room, released } = atomic(() => playAgain(e, req));
         released.forEach(changed);
         return res.json(snapshot(room, req));
@@ -1000,10 +1067,7 @@ export function championship(
           e.rev++;
         }
         if (action === "watch") {
-          if (!connected(p, now)) {
-            p.ready = false;
-            if (now - p.seen >= 15000) delete p.again;
-          }
+          if (!connected(p, now)) p.ready = false;
           if (pairResult(e) && !e.destinations?.[id] && b.returning)
             delete p.departed;
           if (now - p.seen >= 8000 && e.phase === "ready")
@@ -1053,11 +1117,6 @@ export function championship(
           requireThat(e.phase === "lobby");
           p.ready = true;
           p.seen = now;
-          if (e.rematchLobby && readyCount(e, now) === 2) {
-            delete e.rematchLobby;
-            e.lineup = shuffle([...e.games]).slice(0, 3);
-            beginMatch(e, now);
-          }
         } else if (action === "authorize") {
           requireThat(
             e.owner === id && !e.demo && organizer && b.key === organizer,
@@ -1125,35 +1184,7 @@ export function championship(
           );
           const reason =
             typeof b.reason === "string" ? b.reason.trim().slice(0, 180) : "";
-          if (action === "rematch") {
-            requireThat(
-              (e.format === "rival" || e.turn) && e.phase === "podium",
-              "Match is still active",
-            );
-            requireThat(
-              !e.players.some((p) => membership.get(p.id)),
-              "A player is in another room.",
-            );
-            if (e.seriesChampion)
-              e.series = newSeries(
-                "online",
-                e.players.map((p) => p.id),
-                3,
-              );
-            if (e.turn || e.lineup || e.format === "rival") {
-              if (e.size === 2) e.lineup = [];
-              delete e.spinUntil;
-              delete e.turn;
-              delete e.issue;
-              delete e.draw;
-              e.rounds = [];
-              e.standing = [];
-            }
-            delete e.champion;
-            delete e.seriesChampion;
-            e.players.forEach((p) => (p.ready = false));
-            stage(e, "lobby");
-          } else if (action === "resize") {
+          if (action === "resize") {
             requireThat(!e.format);
             requireThat(
               e.private &&
@@ -1199,7 +1230,6 @@ export function championship(
           } else if (action === "spin") {
             requireThat(
               e.phase === "lobby" &&
-                !e.rematchLobby &&
                 e.lineup?.length < 3 &&
                 now >= (e.spinUntil ?? 0),
               "Wheel unavailable",
@@ -1226,9 +1256,14 @@ export function championship(
               readyCount(e, now) === e.players.length,
               "Every player must be online and ready",
             );
+            requireThat(
+              !e.rematchLobby || e.players.length === 2,
+              "One player is missing",
+            );
+            delete e.rematchLobby;
             beginMatch(e, now);
           } else if (action === "reveal") {
-            requireThat(["wheel", "break"].includes(e.phase));
+            requireThat(["wheel", "break"].includes(e.phase) && !e.nextAt);
             prepare(e, now);
           } else if (action === "launch") {
             requireThat(
@@ -1283,7 +1318,7 @@ export function championship(
         save(e);
       });
       if (previous?.phase === "lobby") changed(previous);
-      if (["live", "reveal", "replay"].includes(e.phase)) active.add(e.code);
+      if (running(e)) active.add(e.code);
       if (action === "regenerate") notify(key);
       if (action !== "watch") changed(e);
       res.json(
