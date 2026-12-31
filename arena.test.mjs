@@ -1068,12 +1068,27 @@ test("private idle expiry spares active lobbies and archives interrupted competi
   const joined = await b.send(path + "join", {});
   await a.send(path + "checkin", {});
   await b.send(path + "checkin", {});
-  await a.send(path + "start", { rev: joined.rev });
+  await a.send(path + "start", { rev: await pickLineup(a, path, joined) });
   now += 86401000;
   eventRouter.tickChampionships();
   expect((await a.send(path + "watch", {})).phase).toBe("ended");
   expect(await start(a)).not.toBe(code);
 });
+
+async function pickLineup(host, path, state) {
+  for (let i = 1; i <= 3; i++) {
+    const rev = state.rev;
+    await host.send(path + "start", { rev }, 409);
+    state = await host.send(path + "spin", { rev });
+    expect(new Set(state.lineup).size).toBe(i);
+    await host.send(path + "spin", { rev: state.rev }, 409);
+    await host.send(path + "start", { rev: state.rev }, 409);
+    now += 2400;
+    await host.send(path + "spin", { rev }, 409);
+  }
+  await host.send(path + "spin", { rev: state.rev }, 409);
+  return state.rev;
+}
 
 for (const [format, sizes] of Object.entries({
   flexible: [2, 3, 4, 5, 7, 8, 16],
@@ -1115,16 +1130,19 @@ for (const [format, sizes] of Object.entries({
         const rounds = 3;
         let state = await view();
         for (let i = 0; i < rounds; i++) {
-          if (i === 0 || format === "rival") {
-            if (i) state = await act(host, "rematch", { rev: state.rev });
+          if (i === 0) {
+            await act(other, "spin", { rev: state.rev }, 403);
+            state.rev = await pickLineup(host, "cup/" + room.code + "/", state);
             await Promise.all(entrants.map((u) => act(u, "checkin")));
             await act(other, "start", { rev: state.rev }, 403);
             state = await act(host, "start", { rev: state.rev });
             await act(outsider, "join", {}, 409);
             await outsider.send("invitation/" + room.code, undefined, 409);
           }
-          state = await act(host, "reveal", { rev: state.rev });
-          now += 4000;
+          if (i) state = await act(host, "reveal", { rev: state.rev });
+          expect(state.phase).toBe("ready");
+          expect(state.current.config.game).toBe(state.lineup[i]);
+          await act(host, "spin", { rev: state.rev }, 409);
           eventRouter.tickChampionships();
           state = await view();
           const { config, id, ids } = state.current;
@@ -1174,21 +1192,22 @@ for (const [format, sizes] of Object.entries({
             sessionId: id,
             normalizedScore: state.rounds[i].results[ids[0]].points,
           });
-          if (format === "flexible")
-            for (const row of state.standing)
-              expect(row.total).toBe(
-                state.rounds.reduce(
-                  (sum, r) => sum + r.results[row.id].points,
-                  0,
-                ),
-              );
+          for (const row of state.standing)
+            expect(row.total).toBe(
+              state.rounds.reduce(
+                (sum, r) => sum + r.results[row.id].points,
+                0,
+              ),
+            );
         }
         expect(state.phase).toBe("podium");
-        if (format !== "rival")
-          expect(state.champion).toBe(
-            state.players.find((p) => p.lot === 1).id,
-          );
-        else expect(state.champion).toBe(state.rounds[2].winners[0]);
+        expect(state.champion).toBe(state.standing[0].id);
+        expect(state.champion).toBe(state.players.find((p) => p.lot === 1).id);
+        if (format === "rival") {
+          state = await act(host, "rematch", { rev: state.rev });
+          expect(state.lineup).toEqual([]);
+          expect(state.rounds).toEqual([]);
+        }
       },
       90000,
     );
@@ -1262,6 +1281,8 @@ for (const size of [2, 4, 8])
       const view = () => host.send("display/" + room.display);
       for (const id of ids.slice(1)) await act(id, "join");
       await act(ids[0], "start", { rev: (await view()).rev }, 409);
+      if (size === 2)
+        await pickLineup(host, "cup/" + room.code + "/", await view());
       for (const id of ids) await act(id, "checkin");
       let state = await act(ids[0], "start", { rev: (await view()).rev });
       const order = [],
@@ -1378,6 +1399,7 @@ test("Fixed hosts migrate, absent turns expire and a surrender locks the active 
   now += 16000;
   const migrated = await b.send(path + "watch", {});
   expect(migrated.hostId).toBe(second.id);
+  migrated.rev = await pickLineup(b, path, migrated);
   await a.send(path + "checkin", {});
   await b.send(path + "checkin", {});
   await a.send(path + "start", { rev: migrated.rev }, 403);

@@ -901,3 +901,35 @@
 .turn-stage canvas {
   touch-action: none;
 }
+.match-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  align-items: center;
+  gap: 24px;
+  margin: 24px auto;
+  padding: 24px 0;
+  border-block: 1px solid #ffffff24;
+}
+.match-picker .wheel {
+  width: min(100%, 330px);
+  margin: auto;
+}
+.match-picker h2,
+.match-picker h3 {
+  margin: 0;
+}
+.match-picker p {
+  margin: 10px 0 18px;
+}
+.match-picker ol {
+  padding-left: 24px;
+  line-height: 2;
+  color: #94acc8;
+}
+.match-picker li[data-game] {
+  color: #fff;
+  font-weight: 700;
+}
+.match-picker li::marker {
+  color: #65e9ff;
+}

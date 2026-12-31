@@ -16,7 +16,7 @@ const format = process.argv[2] || "8",
   privateRoom = flex || rival || format === "2" || format.startsWith("private"),
   demo = format === "demo",
   size = demo ? 1 : rival ? 2 : +format.replace(/private|flex/, ""),
-  rounds = flex ? 3 : rival ? 2 : privateRoom ? Math.log2(size) : 5;
+  rounds = flex || rival ? 3 : privateRoom ? Math.log2(size) : 5;
 process.env.ARENA_KEY = randomUUID();
 const dir = "test-results/cup-" + format,
   server = await startServer(),
@@ -185,7 +185,9 @@ try {
       await click(p, "Join event");
     });
   await host
-    .getByRole("button", { name: rival ? "Start Match" : "Start Championship" })
+    .getByRole("button", {
+      name: rival || flex ? "Start Match" : "Start Championship",
+    })
     .waitFor();
   await host
     .getByText(
@@ -216,19 +218,25 @@ try {
   console.log(format, "registered", key);
   const games = [];
   for (let round = 0; round < rounds; round++) {
-    if (rival && round) {
-      await click(host, "Rematch");
-      await both((p) => phase(p, "lobby"));
-    }
-    if (!round || rival) {
+    if (!round) {
       await both((p) => click(p, privateRoom ? "Ready" : "Confirm ready"));
-      await click(host, rival ? "Start Match" : "Start Championship");
-      await phase(host, "wheel");
-      await shot(host, "wheel");
+      if (privateRoom) {
+        for (let i = 1; i <= 3; i++) {
+          await click(host, "Spin Wheel");
+          await both((p) => p.getByText(i + "/3 Games Selected").waitFor());
+        }
+        await click(host, "Start Match");
+      } else {
+        await click(host, "Start Championship");
+        await phase(host, "wheel");
+        await shot(host, "wheel");
+      }
+    } else if (privateRoom) await click(host, "Next Game");
+    if (!privateRoom) {
+      await click(host, "Spin the Wheel");
+      await phase(watch, "reveal");
+      await shot(watch, "reveal-" + round);
     }
-    await click(host, "Spin the Wheel");
-    await phase(watch, "reveal");
-    await shot(watch, "reveal-" + round);
     await phase(host, "ready");
     const game = await host.locator(".feature9 .caption").innerText();
     games.push(game);
@@ -288,9 +296,9 @@ try {
       }),
     );
     await shot(watch, "live-" + round);
-    await phase(watch, rival || round === rounds - 1 ? "podium" : "break");
+    await phase(watch, round === rounds - 1 ? "podium" : "break");
     await both(async (p) => {
-      await phase(p, rival || round === rounds - 1 ? "podium" : "break");
+      await phase(p, round === rounds - 1 ? "podium" : "break");
       for (const key of ["ArrowRight", "ArrowLeft", "ArrowUp", "Space"])
         await p.keyboard.up(key);
     });
@@ -318,7 +326,16 @@ try {
     );
     assert.ok(data.standing.every((x) => x.total <= 3000));
     assert.equal(data.demo, demo);
-    if (rival || round === rounds - 1) {
+    if (privateRoom) {
+      assert.equal(data.rounds[round].game, data.lineup[round]);
+      for (const row of data.standing)
+        assert.equal(
+          row.total,
+          data.rounds.reduce((total, r) => total + r.results[row.id].points, 0),
+        );
+      if (round === 2) assert.equal(data.champion, data.standing[0].id);
+    }
+    if (round === rounds - 1) {
       const winner = await watch.locator(".podium9 b").innerText();
       console.log(format, games, "champion", winner);
       await both(async (p) =>

@@ -86,9 +86,7 @@ try {
   await click(host, "Leave Room");
   await guest.getByText("Host", { exact: true }).waitFor();
   assert.ok(
-    await guest
-      .getByRole("button", { name: "Start Championship" })
-      .isDisabled(),
+    await guest.getByRole("button", { name: "Start Match" }).isDisabled(),
   );
   await click(guest, "Leave Room");
   await guest.waitForURL(online);
@@ -134,6 +132,7 @@ try {
   await guest.getByText("Sol", { exact: true }).waitFor();
   await click(guest, "Ready");
   await click(host, "Ready");
+  for (let i = 0; i < 3; i++) await click(host, "Spin Wheel");
   await click(host, "Start Match");
   await third.goto(rival);
   await third.getByText("This competition has started.").waitFor();

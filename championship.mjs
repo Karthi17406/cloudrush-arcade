@@ -73,7 +73,7 @@ function prepare(e, now) {
     live: {},
     reveal: now + 3900,
   };
-  stage(e, "reveal");
+  stage(e, e.lineup ? "ready" : "reveal");
 }
 function advance(e) {
   const r = e.current;
@@ -100,9 +100,13 @@ function advance(e) {
   e.rounds.push(r);
   e.current = null;
   e.standing = standings(e);
-  if (e.format === "flexible") {
+  if (e.lineup || e.format === "flexible") {
     if (e.rounds.length === 3) {
       e.champion = e.standing[0].id;
+      if (e.format === "rival") {
+        e.series = recordGame(e.series, e.champion);
+        e.seriesChampion = seriesWinner(e.series);
+      }
       stage(e, "podium");
     } else stage(e, "break");
   } else if (
@@ -430,7 +434,17 @@ export function championship(
       if (updated) changed(e);
     }
   };
+  // Include waiting rooms saved before manual selection was introduced.
+  function initializeLineup(e) {
+    if (
+      e.private &&
+      e.phase === "lobby" &&
+      (e.size === 2 || e.format === "flexible")
+    )
+      e.lineup ??= [];
+  }
   function snapshot(e, req, publicOnly = false) {
+    initializeLineup(e);
     const id = publicOnly ? null : req.guest?.id,
       now = clock();
     const { owner, operator, draw, voids, invite, creationId, ...out } = e;
@@ -438,7 +452,7 @@ export function championship(
     out.name = eventName(e);
     out.host = owner === id;
     if (e.private) out.hostId = owner;
-    if ((e.turn || e.format === "flexible") && e.current) {
+    if ((e.turn || e.lineup || e.format === "flexible") && e.current) {
       const current = e.current;
       const scoring = rulesFor(e).scoring;
       out.livePoints = Object.fromEntries(
@@ -691,6 +705,7 @@ export function championship(
       p = e.players.find((p) => p.id === id),
       r = e.current,
       config = rulesFor(e);
+    initializeLineup(e);
     const operator = canHost(e, req);
     if (e.format === "fixed" && action === "watch" && !p)
       return res.status(403).json({ error: "Join via your invitation first." });
@@ -860,7 +875,9 @@ export function championship(
                 e.players.map((p) => p.id),
                 3,
               );
-            if (e.turn) {
+            if (e.turn || e.lineup || e.format === "rival") {
+              if (e.size === 2) e.lineup = [];
+              delete e.spinUntil;
               delete e.turn;
               delete e.issue;
               delete e.draw;
@@ -880,6 +897,10 @@ export function championship(
                 b.size >= e.players.length,
               "Invalid capacity",
             );
+            if (e.size !== b.size) {
+              delete e.lineup;
+              delete e.spinUntil;
+            }
             e.size = b.size;
             e.players.forEach((x) => (x.ready = false));
             e.rev++;
@@ -910,7 +931,24 @@ export function championship(
             );
             e.players = e.players.filter((x) => x.id !== b.player);
             e.rev++;
+          } else if (action === "spin") {
+            requireThat(
+              e.phase === "lobby" &&
+                e.lineup?.length < 3 &&
+                now >= (e.spinUntil ?? 0),
+              "Wheel unavailable",
+            );
+            const remaining = e.games.filter(
+              (game) => !e.lineup.includes(game),
+            );
+            e.lineup.push(shuffle(remaining)[0]);
+            e.spinUntil = now + 2400;
+            e.rev++;
           } else if (action === "start") {
+            requireThat(
+              !e.lineup || (e.lineup.length === 3 && now >= e.spinUntil),
+              "Finish selecting three games",
+            );
             requireThat(
               e.phase === "lobby" &&
                 (e.format === "flexible"
@@ -925,22 +963,22 @@ export function championship(
             const lots = shuffle(e.players.map((_, i) => i + 1));
             e.players.forEach((x, i) => (x.lot = lots[i]));
             e.standing = standings(e);
-            const pool = shuffle(e.games);
-            const extra = shuffle(e.games);
-            if (extra[0] === pool.at(-1)) extra.push(extra.shift());
-            if (e.format === "rival") {
-              e.series ??= newSeries(
-                "online",
-                e.players.map((p) => p.id),
-                3,
-              );
-              e.draw ??= [];
-              e.draw.push(
-                competitionRules(pool.find((g) => g !== e.draw.at(-1)?.game)),
-              );
-            } else
+            if (e.lineup) {
+              e.draw = e.lineup.map(competitionRules);
+              if (e.format === "rival")
+                e.series ??= newSeries(
+                  "online",
+                  e.players.map((p) => p.id),
+                  3,
+                );
+            } else {
+              const pool = shuffle(e.games);
+              const extra = shuffle(e.games);
+              if (extra[0] === pool.at(-1)) extra.push(extra.shift());
               e.draw = [...pool, ...extra].slice(0, 5).map(competitionRules);
+            }
             if (e.format === "fixed") startTurns(e, now);
+            else if (e.lineup) prepare(e, now);
             else stage(e, "wheel");
           } else if (action === "reveal") {
             requireThat(["wheel", "break"].includes(e.phase));

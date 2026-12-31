@@ -45,7 +45,26 @@ try {
     if (!i) link = await p.getByLabel("Invitation link").inputValue();
     await click(p, "Ready");
   }
-  await click(pages[0], "Start Championship");
+  let picks = [];
+  if (size === 2) {
+    const [host, guest] = pages;
+    assert.equal(await guest.getByText("Spin Wheel").count(), 0);
+    for (let i = 1; i <= 3; i++) {
+      assert.ok(await host.getByText("Start Match").isDisabled());
+      await click(host, "Spin Wheel");
+      for (const page of pages)
+        await page.getByText(i + "/3 Games Selected").waitFor();
+    }
+    for (const page of pages) {
+      const games = await page
+        .locator(".match-picker li")
+        .evaluateAll((rows) => rows.map((row) => row.dataset.game));
+      assert.equal(new Set(games).size, 3);
+      if (picks.length) assert.deepEqual(games, picks);
+      picks = games;
+    }
+  }
+  await click(pages[0], size === 2 ? "Start Match" : "Start Championship");
   const order = [];
   for (let n = 1; n <= 32; n++) {
     await pages[0]
@@ -66,6 +85,7 @@ try {
     order.push(i);
     const game = await p.locator(".heat-play").getAttribute("data-game");
     console.log(n, i, game);
+    if (size === 2 && n <= 6) assert.equal(game, picks[(n - 1) % 3]);
     if (n === 2) {
       await p.reload();
       await p.locator('.turn-player[data-turn="2"]').waitFor();

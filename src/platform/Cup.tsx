@@ -89,6 +89,8 @@ type EventState = {
   admin: boolean;
   demo: boolean;
   size: number;
+  lineup?: GameId[];
+  spinUntil?: number;
   games: GameId[];
   players: Player[];
   current: Round | null;
@@ -121,16 +123,33 @@ const scoring: Record<GameId, string> = {
   skybound: "Height, crystals and a fast summit earn points.",
   "signal-rush": "15 targets • One second each.",
 };
-function Wheel({ selected, delay = 0 }: { selected?: GameId; delay?: number }) {
+function Wheel({
+  selected,
+  delay = 0,
+  picks,
+}: {
+  picks?: GameId[];
+  selected?: GameId;
+  delay?: number;
+}) {
   return (
     <div className="wheel" aria-label="Mystery Challenge Wheel">
       <svg
         viewBox="0 0 400 400"
         style={{
-          transform:
-            "rotate(" +
-            (selected ? 1800 - games.indexOf(selected) * 72 : 0) +
-            "deg)",
+          transition: picks
+            ? "transform 2.4s cubic-bezier(.16,.65,.18,1)"
+            : undefined,
+          transform: picks
+            ? "rotate(" +
+              (picks.length
+                ? picks.length * 1440 -
+                  games.indexOf(picks[picks.length - 1]) * 72
+                : 0) +
+              "deg)"
+            : "rotate(" +
+              (selected ? 1800 - games.indexOf(selected) * 72 : 0) +
+              "deg)",
           animationDelay: delay + "ms",
         }}
         className={selected ? "spin" : ""}
@@ -259,7 +278,9 @@ function Board({ e }: { e: EventState }) {
             playing = r?.ids.includes(id);
           const status =
             e.champion === id
-              ? "Champion"
+              ? e.lineup
+                ? "Match Results"
+                : "Champion"
               : n >= 5
                 ? final?.ids.includes(id)
                   ? "Runner-up"
@@ -696,7 +717,8 @@ function OnlineCup({ route }: { route: string }) {
     id: "",
     inputs: [],
   });
-  const latest = useRef(0),
+  const revision = useRef({ id: "", rev: 0 }),
+    latest = useRef(0),
     progress = useRef(0),
     activeWheel = useRef("");
   const id = person?.id ?? "",
@@ -704,7 +726,11 @@ function OnlineCup({ route }: { route: string }) {
     n = e?.rounds.length ?? 0;
   const mine = !spectator && e?.players.find((p) => p.id === id);
   function update(data: EventState, before: number) {
-    if (data.now < latest.current) return;
+    if (
+      data.now < latest.current ||
+      (data.id === revision.current.id && data.rev < revision.current.rev)
+    )
+      return;
     if (!spectator && data.code !== key) {
       sessionStorage.setItem("cup:newCode", data.code);
       location.replace(mode + "/" + data.code);
@@ -716,6 +742,7 @@ function OnlineCup({ route }: { route: string }) {
     }
     if (!latest.current) warn("");
     latest.current = data.now;
+    revision.current = { id: data.id, rev: data.rev };
     const current = data.current;
     if (current?.samples) {
       if (current.sampleOffset) {
@@ -851,7 +878,7 @@ function OnlineCup({ route }: { route: string }) {
   useEffect(() => () => sound.dispose(), []);
   useEffect(() => {
     if (mute) return;
-    if (e?.phase === "reveal") {
+    if (!e?.lineup && e?.phase === "reveal") {
       const timers = [0, 170, 370, 600, 860, 1170, 1570, 2070, 2700, 3440].map(
         (t, i) =>
           setTimeout(() => sound.play(i === 9 ? "burst" : "tick", 0.24), t),
@@ -929,7 +956,9 @@ function OnlineCup({ route }: { route: string }) {
     ];
     const status = (pid: string) =>
       pid === e.champion
-        ? "Champion"
+        ? e.lineup
+          ? "Match Results"
+          : "Champion"
         : t.eliminated.includes(pid)
           ? "Eliminated"
           : pid === active
@@ -1076,6 +1105,7 @@ function OnlineCup({ route }: { route: string }) {
           ) : e.champion ? (
             <div className="turn-results">
               <Trophy className="turn-crown" size={78} />
+              {e.lineup && <h2>Match Results</h2>}
               <h1>{nameOf(e.champion)}</h1>
               <div className="turn-tag">
                 Champion · {t.count} turns · {e.rounds.length} challenges
@@ -1136,8 +1166,13 @@ function OnlineCup({ route }: { route: string }) {
             </div>
           ) : (
             r && (
-              <div className="turn-intro">
-                <Wheel key={r.id} selected={r.config.game} delay={delay} />
+              <div
+                className="turn-intro"
+                style={e.lineup ? { gridTemplateColumns: "1fr" } : undefined}
+              >
+                {!e.lineup && (
+                  <Wheel key={r.id} selected={r.config.game} delay={delay} />
+                )}
                 <section>
                   <div className="turn-tag">
                     {label} · {titles[r.config.game]}
@@ -1164,7 +1199,7 @@ function OnlineCup({ route }: { route: string }) {
     e.phase === "live"
   ) {
     const rank =
-      e.format === "flexible"
+      e.lineup || e.format === "flexible"
         ? liveRows(e).findIndex((row) => row.id === id) + 1
         : 0;
     const rules = r.config,
@@ -1234,7 +1269,7 @@ function OnlineCup({ route }: { route: string }) {
               Void
             </button>
           )}
-          {e.format === "flexible"
+          {e.lineup || e.format === "flexible"
             ? "R" + (n + 1) + " · #" + rank
             : e.format === "fixed"
               ? ["Final", "Semifinals", "Quarterfinals"][
@@ -1279,7 +1314,7 @@ function OnlineCup({ route }: { route: string }) {
     ? Math.max(0, (e.format === "flexible" ? 2 : e.size) - e.players.length)
     : 0;
   const steps =
-    e?.format === "flexible"
+    e?.lineup || e?.format === "flexible"
       ? ["Round 1", "Round 2", "Round 3"]
       : e?.format === "fixed"
         ? ["Quarterfinals", "Semifinals", "Final"].slice(-Math.log2(e.size))
@@ -1288,13 +1323,15 @@ function OnlineCup({ route }: { route: string }) {
           : e?.size === 2
             ? ["Final"]
             : ["01", "02", "03", "Semis", "Final"];
-  const stageName = e?.format
-    ? steps[e.format === "rival" ? 0 : n]
-    : e?.size === 2
-      ? "Grand final"
-      : stages[n];
+  const stageName =
+    e?.lineup || e?.format
+      ? steps[e.format === "rival" && !e.lineup ? 0 : n]
+      : e?.size === 2
+        ? "Grand final"
+        : stages[n];
 
   const unready = e ? e.players.length - e.readyCount : 0;
+  const spinning = (e?.spinUntil ?? 0) > (e?.now ?? 0);
   const canSpin = e?.phase === "wheel" || e?.phase === "break";
   const code = spectator ? e?.display : e?.code;
 
@@ -1559,12 +1596,51 @@ function OnlineCup({ route }: { route: string }) {
             </div>
             {mine &&
               button("checkin", mine.ready ? "Ready ✓" : "Ready", !!mine.ready)}
-            {e.admin &&
-              button(
-                "start",
-                e.format === "rival" ? "Start Match" : "Start Championship",
-                !!missing || !!unready,
-              )}
+            {e.lineup ? (
+              <div className="match-picker">
+                <div>
+                  <Wheel picks={e.lineup} />
+                </div>
+                <div>
+                  <h2>Choose Your Games</h2>
+                  <p>
+                    {e.players.length > 2
+                      ? "Spin 3 times to pick the games everyone will play."
+                      : "Spin 3 times to pick the games you'll both play."}
+                  </p>
+                  {e.admin ? (
+                    button(
+                      "spin",
+                      "Spin Wheel",
+                      spinning || e.lineup.length === 3,
+                    )
+                  ) : (
+                    <p>Host selects the games</p>
+                  )}
+                  <p role="status">{e.lineup.length}/3 Games Selected</p>
+                  <h3>Match Lineup</h3>
+                  <ol>
+                    {[0, 1, 2].map((i) => (
+                      <li key={i} data-game={e.lineup?.[i]}>
+                        {e.lineup?.[i] ? titles[e.lineup[i]] : "—"}
+                      </li>
+                    ))}
+                  </ol>
+                  {e.admin &&
+                    button(
+                      "start",
+                      "Start Match",
+                      spinning ||
+                        e.lineup.length !== 3 ||
+                        !!missing ||
+                        !!unready,
+                    )}
+                </div>
+              </div>
+            ) : (
+              e.admin &&
+              button("start", "Start Championship", !!missing || !!unready)
+            )}
             {mine && button("leave", "Leave Room")}
             {!mine && !spectator && <a href={"#join/" + key}>Join Room</a>}
           </div>
@@ -1576,7 +1652,7 @@ function OnlineCup({ route }: { route: string }) {
                   <div
                     key={step}
                     className={
-                      e.format === "rival"
+                      e.format === "rival" && !e.lineup
                         ? winner
                           ? "passed"
                           : "current"
@@ -1607,7 +1683,9 @@ function OnlineCup({ route }: { route: string }) {
                   {e.phase === "lobby"
                     ? "Ready room"
                     : winner
-                      ? "Champion"
+                      ? e.lineup
+                        ? "Match Results"
+                        : "Champion"
                       : e.phase === "ended"
                         ? "Closed"
                         : stageName}
@@ -1708,7 +1786,7 @@ function OnlineCup({ route }: { route: string }) {
                 {!spectator && !e.demo && <QR code={e.code} />}
               </div>
             )}
-            {e.phase === "break" && !e.format && (
+            {e.phase === "break" && !e.format && !e.lineup && (
               <div className="feature9">
                 <div>
                   <small>
@@ -1744,7 +1822,14 @@ function OnlineCup({ route }: { route: string }) {
                 </div>
               </div>
             )}
-            {canSpin && (
+            {canSpin &&
+              e.lineup &&
+              (e.admin ? (
+                button("reveal", "Next Game")
+              ) : (
+                <p>Waiting for the host to continue</p>
+              ))}
+            {canSpin && !e.lineup && (
               <div className="feature9">
                 <div className="spin9">
                   <Wheel />
@@ -1771,14 +1856,14 @@ function OnlineCup({ route }: { route: string }) {
                 </div>
                 <Trophy size={78} />
                 <Face p={winner} />
-                {e.format ? (
+                {e.lineup || e.format ? (
                   <>
                     <small>
                       {e.name} · Winner
-                      {e.format === "flexible" &&
+                      {(e.lineup || e.format === "flexible") &&
                         " · " + e.standing[0].total + " pts"}
                     </small>
-                    {e.format === "flexible" ? (
+                    {e.lineup || e.format === "flexible" ? (
                       e.standing.slice(1, 3).map((row, i) => (
                         <p key={row.id}>
                           {i + 2}.{" "}
@@ -1851,7 +1936,7 @@ function OnlineCup({ route }: { route: string }) {
             )}
             {r && game && e.phase !== "ended" && (
               <div className="feature9">
-                {["reveal", "ready"].includes(e.phase) && (
+                {!e.lineup && ["reveal", "ready"].includes(e.phase) && (
                   <div className="spin9">
                     <Wheel selected={game} delay={delay} />
                     {e.admin && e.phase === "reveal" && (
@@ -1980,7 +2065,7 @@ function OnlineCup({ route }: { route: string }) {
                   </div>
                 ))}
               </div>
-            ) : e.format ? (
+            ) : e.lineup || e.format ? (
               <Standings e={e} />
             ) : (
               <div className="panels9">
@@ -1989,9 +2074,9 @@ function OnlineCup({ route }: { route: string }) {
             )}
             <details>
               <summary>How to play</summary>
-              {e.format ? (
+              {e.lineup || e.format ? (
                 <p>
-                  {e.format === "flexible"
+                  {e.lineup || e.format === "flexible"
                     ? "Three rounds worth up to 1,000 points each. Highest total wins. Ties compare round performances in order, then the initial draw."
                     : "Highest score in each pair advances. Ties use the game tiebreak, then the initial draw."}
                 </p>
@@ -2071,7 +2156,7 @@ function Standings({ e }: { e: EventState }) {
   const last = e.rounds.at(-1),
     current = e.current;
   const name = (id: string) => e.players.find((p) => p.id === id)?.name;
-  const flexible = e.format === "flexible";
+  const cumulative = !!e.lineup || e.format === "flexible";
   const rows = liveRows(e);
   return (
     <div className="board">
@@ -2082,8 +2167,8 @@ function Standings({ e }: { e: EventState }) {
           {last.winners?.map(name).join(", ")}
         </div>
       )}
-      {flexible && current && <small>Provisional standings</small>}
-      {flexible
+      {cumulative && current && <small>Provisional standings</small>}
+      {cumulative
         ? rows.map(({ id, total, score }, i) => (
             <div className="rank-line" key={id}>
               {i + 1}
