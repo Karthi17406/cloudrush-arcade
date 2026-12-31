@@ -54,7 +54,7 @@
       color-mix(in srgb, var(--mode) 16%, transparent),
       transparent 80%
     ),
-    #061325f5;
+    var(--glass-panel);
   transition:
     transform 0.2s,
     border-color 0.2s;
@@ -101,7 +101,7 @@
 .booth .placing {
   border: 1px solid #37749a80;
   border-radius: 14px;
-  background: #081d34eb;
+  background: var(--glass-panel);
   padding: 14px;
 }
 .booth svg {
@@ -116,7 +116,7 @@
   cursor: pointer;
 }
 .booth .seat-count button[aria-pressed="true"] {
-  background: #74eaff;
+  background: var(--glass-action);
   color: #031630;
 }
 .booth p {
@@ -175,7 +175,7 @@
   min-height: 154px;
   padding: 10px 2px;
   gap: 4px;
-  background: linear-gradient(#233957, #06162a);
+  background: linear-gradient(#50779a70, #06162aab);
   border-color: #93b8d5;
   color: #d4ebff;
   font: 800 clamp(17px, 2vw, 26px) "Barlow Condensed";
@@ -188,7 +188,7 @@
 .booth .medals .placing:first-child {
   min-height: 200px;
   color: #ffda77;
-  background: linear-gradient(#584721, #0c182b);
+  background: linear-gradient(#ad812c70, #0c182baf);
   border-color: #ffda77;
 }
 .booth .medals .placing:nth-child(2) {
@@ -198,7 +198,7 @@
   min-height: 132px;
   color: #ffbd91;
   border-color: #ca886b;
-  background: linear-gradient(#492f2b, #081930);
+  background: linear-gradient(#a75e4570, #081930aa);
 }
 .booth .booth-podium > .placing svg {
   height: 30px;

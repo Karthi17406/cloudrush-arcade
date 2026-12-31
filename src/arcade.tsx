@@ -231,6 +231,14 @@ function Signal({
   );
 }
 
+function Loading({ label }: { label: string }) {
+  return (
+    <div className="glass-loading" role="status">
+      {label}
+    </div>
+  );
+}
+
 export function Arcade({ launch }: { launch: (fromSolo?: boolean) => void }) {
   const direct = useRef(false);
   const quick = useRef<SoloGame | null>(null);
@@ -284,20 +292,20 @@ export function Arcade({ launch }: { launch: (fromSolo?: boolean) => void }) {
   }, [paused, launcher]);
   if (inCup)
     return (
-      <Suspense fallback={<div>Loading championship…</div>}>
+      <Suspense fallback={<Loading label="Loading championship…" />}>
         <Cup key={cup} route={cup} />
       </Suspense>
     );
   if (arena)
     return (
-      <Suspense fallback={<div>Entering arena…</div>}>
+      <Suspense fallback={<Loading label="Entering arena…" />}>
         <Arena />
       </Suspense>
     );
   const fromSolo = !!quick.current && !direct.current;
   if (slice)
     return (
-      <Suspense fallback={<div>Loading CloudSlice…</div>}>
+      <Suspense fallback={<Loading label="Loading CloudSlice…" />}>
         <SoloReturn enabled={fromSolo}>
           <CloudSlice quick={quick.current === "cloudslice"} />
         </SoloReturn>
@@ -305,7 +313,7 @@ export function Arcade({ launch }: { launch: (fromSolo?: boolean) => void }) {
     );
   if (pulse)
     return (
-      <Suspense fallback={<div className="cp">Loading CloudPulse…</div>}>
+      <Suspense fallback={<Loading label="Loading CloudPulse…" />}>
         <SoloReturn enabled={fromSolo}>
           <CloudPulse
             quick={quick.current === "cloudpulse"}
@@ -318,7 +326,7 @@ export function Arcade({ launch }: { launch: (fromSolo?: boolean) => void }) {
     );
   if (fall)
     return (
-      <Suspense fallback={<div className="cf">Loading Cloudfall…</div>}>
+      <Suspense fallback={<Loading label="Loading Cloudfall…" />}>
         <SoloReturn enabled={fromSolo}>
           <Cloudfall
             quick={

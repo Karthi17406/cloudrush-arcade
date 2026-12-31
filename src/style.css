@@ -35,7 +35,7 @@ h1 {
   transform: rotate(-4deg);
 }
 b {
-  background: #163958;
+  background: var(--glass-control);
   padding: 6px 18px;
   color: #ffcf42;
   letter-spacing: 2px;
@@ -49,7 +49,6 @@ button {
   border-radius: 16px;
   padding: 12px 30px;
   color: #132d49;
-  background: #ffd143;
   box-shadow: 0 5px #162f4b;
   cursor: pointer;
 }
@@ -77,7 +76,6 @@ b {
   font-size: 1.23em;
 }
 button {
-  background: #fff9e6;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -94,7 +92,7 @@ button:active {
   transform: translateY(3px);
 }
 .gold {
-  background: #ffcb34;
+  background: var(--glass-gold);
   font-size: 26px;
   box-shadow:
     inset 0 -5px #ef9318,
@@ -126,7 +124,7 @@ header {
 }
 .links button,
 nav button {
-  background: #122f4ce6;
+  background: var(--glass-control);
   border: 2px solid #ffffff70;
   color: white;
   box-shadow: none;
@@ -149,7 +147,7 @@ nav,
   letter-spacing: 2px;
   font-size: 13px;
   text-shadow: 0 1px 6px #183552;
-  background: #17304a99;
+  background: var(--glass-row);
   padding: 7px 14px;
   border-radius: 22px;
 }
@@ -173,7 +171,7 @@ article {
   max-height: 95vh;
   overflow: auto;
   position: relative;
-  background: #163653;
+  background: var(--glass-panel);
   border: 3px solid #6595af;
   border-radius: 26px;
   padding: 30px;
@@ -233,7 +231,7 @@ footer,
 output {
   position: absolute;
   padding: 12px 20px;
-  background: #112b46e6;
+  background: var(--glass-dense);
   border-radius: 18px;
   top: 20px;
 }
@@ -313,7 +311,7 @@ output {
 }
 .pad button {
   touch-action: none;
-  background: #122f4ce6;
+  background: var(--glass-control);
   border: 2px solid #ffffff90;
   box-shadow: 0 3px #102841;
   color: white;
@@ -324,7 +322,6 @@ output {
 }
 .pad button:first-child {
   grid-column: 2;
-  background: #ffcc38;
   color: #132d49;
 }
 .pad button:nth-child(2) {
@@ -421,13 +418,13 @@ button.gold,
   border: 1px solid #c5ecff4a;
   border-radius: 8px;
   color: #ebf8ff;
-  background: #102b43ec;
+  background: var(--glass-control);
   box-shadow: 0 4px 12px #081e3022;
   font: 800 19px var(--title);
   letter-spacing: 0.035em;
 }
 button.gold {
-  background: var(--sun);
+  background: var(--glass-gold);
   color: #102636;
   font-size: 24px;
   border-color: #ffe29b;
@@ -472,7 +469,7 @@ nav svg {
 article {
   border: 1px solid #94d3f33d;
   border-radius: 14px;
-  background: #0a2137fa;
+  background: var(--glass-panel);
   box-shadow: 0 18px 90px #01152455;
   gap: 13px;
 }
@@ -512,7 +509,7 @@ footer,
 output,
 .victory {
   border-radius: 9px;
-  background: #081c30e8;
+  background: var(--glass-dense);
   box-shadow: 0 4px 15px #061b3240;
   font-variant-numeric: tabular-nums;
 }
@@ -600,7 +597,7 @@ footer div {
   justify-content: center;
   flex-wrap: wrap;
   border-radius: 8px;
-  background: #081c30e8;
+  background: var(--glass-dense);
   padding: 9px 16px 12px;
   margin-top: 6px;
 }
@@ -631,7 +628,7 @@ footer .low progress::-webkit-progress-value {
 .pad button:active {
   transform: translateY(2px) scale(0.94);
   color: #092338;
-  background: var(--sun);
+  background: var(--glass-gold);
 }
 .victory {
   position: absolute;

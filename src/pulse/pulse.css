@@ -47,7 +47,7 @@
   gap: 13px;
   width: min(490px, 100%);
   padding: clamp(15px, 3vw, 36px);
-  background: #03132cef;
+  background: var(--glass-panel);
   border: 1px solid #57d9ff61;
   border-radius: 20px;
   text-align: center;
@@ -101,12 +101,12 @@
   letter-spacing: 0.03em;
   text-transform: uppercase;
   color: white;
-  background: #0a2548;
+  background: var(--glass-control);
   border: 1px solid #55d6ff55;
   box-shadow: none;
 }
 .cp input[type="text"] {
-  background: #030d21;
+  background: var(--glass-field);
   font: 700 16px Nunito;
   text-transform: none;
   min-width: 0;
@@ -117,7 +117,7 @@
   transform: none;
 }
 .cp button.cp-primary {
-  background: #72f7ff;
+  background: var(--glass-action);
   color: #001330;
   font-size: 22px;
 }
@@ -145,7 +145,7 @@
 }
 .cp-stats span {
   padding: 8px;
-  background: #142c4d;
+  background: var(--glass-row);
   border-radius: 6px;
   font-size: 14px;
 }

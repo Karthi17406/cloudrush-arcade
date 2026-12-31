@@ -69,11 +69,11 @@ try {
   await click(host, "Show QR code");
   const qr = await host.locator(".invite9 svg").innerHTML();
   await shot(host, "my-events");
-  host.once("dialog", (d) => d.dismiss());
   await click(host, "Regenerate code");
+  await click(host, "Cancel");
   assert.equal(await host.locator(".saved9 strong").innerText(), old);
-  host.once("dialog", (d) => d.accept());
   await click(host, "Regenerate code");
+  await click(host, "Replace code");
   await host.getByText("New code ready").waitFor();
   const fresh = await host.locator(".saved9 strong").innerText();
   assert.notEqual(fresh, old);
@@ -103,8 +103,8 @@ try {
   assert.equal(await player.getByText("Regenerate code").count(), 0);
   await player.getByText(/Resume event/).click();
   await player.locator('.cup[data-phase="lobby"]').waitFor();
-  host.once("dialog", (d) => d.accept());
   await click(host, "Regenerate code");
+  await click(host, "Replace code");
   await host.getByText("New code ready").waitFor();
   assert.notEqual(await host.locator(".event-title strong").innerText(), fresh);
   console.log(

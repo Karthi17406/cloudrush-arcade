@@ -1,0 +1,365 @@
+/* Glass hierarchy. The base palette also works without backdrop filtering. */
+:root {
+  --glass-tint: rgb(5 21 43 / 86%);
+  --glass-deep: rgb(4 18 37 / 91%);
+  --glass-sheen: linear-gradient(
+    135deg,
+    #b8eaff26,
+    #79caff06 40%,
+    #669aff0b 78%,
+    #83eaff19
+  );
+  --glass-panel: var(--glass-sheen), var(--glass-tint);
+  --glass-dense: var(--glass-sheen), var(--glass-deep);
+  --glass-row: linear-gradient(105deg, #86d6ff14, #afccff05), #0c264585;
+  --glass-field: #020e20a6;
+  --glass-control: linear-gradient(155deg, #9ddfff24, #4da6ed0c), #112e4bc2;
+  --glass-action: linear-gradient(145deg, #acf4fff5, #59dbffed 58%, #58c7ffed);
+  --glass-gold: linear-gradient(140deg, #ffe698fa, #ffca47f2);
+  --glass-edge: #b6e6ff42;
+  --glass-depth:
+    inset 0 1px 0 #ffffff26, inset 0 0 0 1px #c7ecff16, 0 14px 38px #00091747,
+    0 2px 7px #020a1426;
+  --glass-rim: inset 0 1px #ffffff21, inset 0 0 0 1px #bde6ff17;
+  --glass-blur: blur(9px) saturate(140%);
+  --glass-radius: 20px;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root {
+    --glass-tint: rgb(4 21 44 / 58%);
+    --glass-deep: rgb(4 19 39 / 76%);
+  }
+}
+
+/* Blur the outer pane only. Nested rows use an inset rim instead. */
+:is(
+  .room-form,
+  .private-room,
+  .arena section,
+  .cup .match-result,
+  .cup .board,
+  .feature9,
+  .podium9,
+  .handoff,
+  .booth .format-card,
+  .game-tile,
+  .cf-panel,
+  .cs-panel,
+  .cp-panel,
+  .run-recap,
+  .arcade-history[open],
+  .cloudrush-landing .rush .rush-games button,
+  .cloudrush-landing .rush nav .rush-slot > *,
+  .cloudrush-landing .rush dialog,
+  .arcade-summary,
+  #arcade-links,
+  #root section:not(.arena section) > article,
+  .glass-dialog,
+  .glass-loading,
+  .cup .turn-intro > section,
+  .cup .turn-results:not(.match-result)
+) {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-depth);
+}
+
+.cup
+  :is(.match-result, .turn-results:not(.match-result), .turn-intro > section),
+.glass-loading {
+  background: var(--glass-panel);
+  border-radius: var(--glass-radius);
+  border: 1px solid var(--glass-edge);
+}
+.cup :is(.turn-results:not(.match-result), .turn-intro > section) {
+  padding: clamp(14px, 3vw, 32px);
+  min-width: 0;
+}
+.cup :is(.feature9, .podium9, .board, .duel, .handoff),
+.arena section {
+  border-radius: var(--glass-radius);
+}
+:is(
+  .roster > div,
+  .booth-matches > div,
+  .rank-line,
+  .turn-list > div,
+  .cup .score-card:not([data-won="true"]),
+  .seats9 > div,
+  .cp-stats span,
+  .cup .games9 label,
+  .cup .pool9 span,
+  .booth .placing
+) {
+  box-shadow: var(--glass-rim);
+}
+:is(
+  .cup .turn-table,
+  .score-value,
+  .turn-list,
+  .arena-live,
+  .heat-hud,
+  .game-best,
+  .rank-line,
+  .cf-stats,
+  .cp-stats
+) {
+  font-variant-numeric: tabular-nums;
+}
+:is(.cup .turn-table, .cup .turn-table table, .cup .score-card, .cup .duel) {
+  border-radius: 14px;
+}
+:is(
+  .arcade-bar,
+  .arena-live,
+  .heat-hud,
+  .heat-count,
+  .game-strip a,
+  .cloudrush-landing .rush .rush-intro header,
+  .place,
+  .cf-demo,
+  .cs-mix,
+  .cup .turn-side
+) {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+#root
+  :is(
+    input:not([type]),
+    input[type="text"],
+    input[type="password"],
+    select,
+    textarea
+  ) {
+  border-color: var(--glass-edge);
+  border-radius: 11px;
+  color-scheme: dark;
+}
+#root input::placeholder {
+  color: #bbcee2;
+  opacity: 1;
+}
+#root select option {
+  background: #10253d;
+  color: white;
+}
+.cup button:not(.format-card, .remove9),
+.cp button,
+.cf button {
+  border-radius: 11px;
+  box-shadow:
+    var(--glass-rim),
+    0 4px 12px #00081524;
+}
+#root :is(button, a, input, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid #ffe28f;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #root
+    :where(.cup, .cp, .cs, .cf, .arena, .picker, .arcade-summary)
+    :where(button:not(.format-card), input, select, a) {
+    transition:
+      border-color 0.18s,
+      box-shadow 0.18s,
+      filter 0.18s,
+      transform 0.18s;
+  }
+}
+@media (hover: hover) {
+  #root
+    :is(.cup, .cp, .cs, .cf, .arena, .picker, .arcade-summary)
+    button:not(:disabled, .format-card, .remove9, .cf-link, .cp-back):hover {
+    box-shadow:
+      inset 0 0 0 1px #c4f3ff88,
+      0 4px 18px #41cfff30;
+  }
+}
+.glass-loading {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  padding: 18px 26px;
+  color: #eefaff;
+  font: 800 18px Nunito;
+}
+@media (max-width: 650px) {
+  :root {
+    --glass-blur: blur(6px) saturate(122%);
+    --glass-radius: 16px;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-tint: #07192cf7;
+    --glass-deep: #041327fa;
+    --glass-blur: none;
+  }
+}
+
+.glass-dialog {
+  width: min(410px, 92vw);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--glass-radius);
+  color: #f3faff;
+  background: var(--glass-dense);
+  padding: clamp(19px, 4vw, 30px);
+  font:
+    800 17px/1.5 Nunito,
+    sans-serif;
+}
+.glass-dialog::backdrop {
+  background: #010b1b80;
+}
+.glass-dialog form {
+  display: grid;
+  gap: 20px;
+}
+.glass-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.glass-dialog form div {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+.glass-dialog :is(input, button) {
+  color: inherit;
+  font: 800 16px Nunito;
+  border: 1px solid var(--glass-edge);
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--glass-control);
+  min-height: 44px;
+}
+.glass-dialog input {
+  width: 100%;
+  background: var(--glass-field);
+}
+.glass-dialog button[value] {
+  background: var(--glass-action);
+  color: #031629;
+}
+.glass-dialog :focus-visible {
+  outline: 3px solid #ffe28f;
+  outline-offset: 3px;
+}
+.cup :is(.saved9, .invite9:has(svg), .spin9, .intro9 form),
+.arena .entrant {
+  background: var(--glass-row);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: var(--glass-rim);
+}
+.cup .saved9 {
+  margin-block: 8px;
+}
+.cup .match-picker ol {
+  color: #c0d5ea;
+}
+.cup .result-loading {
+  border-radius: 14px;
+  background: var(--glass-field);
+  padding: 14px;
+}
+.cup :is(.face, .booth-person) > svg {
+  filter: drop-shadow(0 3px 5px #0005);
+}
+
+/* Keep the thin moving lines of the wire field visible through menu cards. */
+:where(.cup, .arena, .picker, .cp, .cf, .cs) {
+  --glass-blur: blur(3px) saturate(145%);
+}
+.cup .cup-bar {
+  background: linear-gradient(110deg, #a4d6ff12, #497fc807), #06193061;
+  border-bottom-color: var(--glass-edge);
+  box-shadow: var(--glass-rim);
+  border-radius: 14px;
+  padding-inline: clamp(6px, 1.4vw, 20px);
+  backdrop-filter: var(--glass-blur);
+}
+.cloudrush-landing .rush :is(.motion, .rush-shortcuts > *) {
+  box-shadow: var(--glass-rim);
+  background-color: #12305050;
+}
+.cloudrush-landing .rush .rush-shortcuts > *:hover {
+  background-color: #7cd7ff30;
+}
+#root
+  section:not(.arena section)
+  > article
+  :is(input:not([type]), input[type="text"], select) {
+  background: var(--glass-field);
+  color: white;
+  box-shadow: var(--glass-rim);
+}
+.glass-dialog button {
+  transform: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :where(.cup, .arena, .picker, .cp, .cf, .cs) {
+    --glass-blur: none;
+  }
+}
+
+/* Keep the menu frames out of the live gameplay layout. */
+main:has(> .crest) {
+  isolation: isolate;
+}
+main:has(> .crest)::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * clamp(10px, 3vw, 32px));
+  z-index: -1;
+  pointer-events: none;
+}
+.cf .cf-intro {
+  --inset: clamp(14px, 3vw, 28px);
+  width: min(calc(422px + 2 * var(--inset)), 100%);
+  padding: var(--inset);
+}
+.arcade-games:has(.road-nine):not(:has(.signals)) {
+  min-height: 0;
+  margin-block: clamp(10px, 5vh, 70px);
+  padding: clamp(16px, 4vw, 40px);
+}
+main:has(> .crest)::before,
+.cf .cf-intro,
+.arcade-games:has(.road-nine):not(:has(.signals)) {
+  background: var(--glass-panel);
+  box-shadow: var(--glass-depth);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--glass-radius);
+  backdrop-filter: var(--glass-blur);
+}
+.arcade-games:has(.road-nine) > button {
+  border-radius: 11px;
+}
+.cup-wrap > b[role="status"],
+.cp-notice:not(:empty) {
+  border-radius: 12px;
+  background: var(--glass-dense);
+  box-shadow: var(--glass-rim);
+  padding: 6px 10px;
+}
+@media (max-width: 480px) {
+  .cup .cup-bar {
+    gap: 6px;
+    letter-spacing: 0.055em;
+  }
+  .cup-bar b {
+    overflow-wrap: anywhere;
+  }
+  .cup .saved9 {
+    padding: 10px;
+  }
+  .cs .cs-panel {
+    background: var(--glass-dense);
+  }
+}

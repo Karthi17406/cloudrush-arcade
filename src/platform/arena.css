@@ -39,7 +39,7 @@
 .arena section {
   position: relative;
   width: min(100%, 530px);
-  background: #071b34;
+  background: var(--glass-panel);
   border: 1px solid #254464;
   border-top: 4px solid #42c6ff;
   border-radius: 8px;
@@ -105,7 +105,7 @@
 .arena input,
 .arena code {
   display: block;
-  background: #031326;
+  background: var(--glass-field);
   border: 1px solid #345776;
   border-radius: 7px;
   padding: 13px;
@@ -137,7 +137,7 @@
 }
 .arena .faces button[aria-pressed="true"] {
   border-color: #50ceff;
-  background: #103863;
+  background: var(--glass-control);
 }
 .arena .swatches button {
   color: #061830;
@@ -146,7 +146,7 @@
   border: 0;
 }
 .arena .primary {
-  background: #50cdff;
+  background: var(--glass-action);
   color: #021c35;
   padding: 14px;
   font-size: 18px;
@@ -166,8 +166,8 @@
   opacity: 0.55;
 }
 .arena .entrant {
-  border-bottom: 1px solid #264765;
-  padding: 16px 0;
+  margin-top: 8px;
+  padding: 12px clamp(8px, 2vw, 14px);
   min-height: 84px;
   overflow-wrap: anywhere;
 }
@@ -213,7 +213,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #031326ed;
+  background: var(--glass-dense);
   padding: 4px 10px;
   border-radius: 8px;
   font: 800 13px Nunito;
@@ -242,7 +242,7 @@
   display: block;
   width: 100%;
   padding: 12px;
-  background: #102b4b;
+  background: var(--glass-control);
   color: white;
   font: inherit;
   border: 1px solid #487aa4;
@@ -272,7 +272,7 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  background: #04152eef;
+  background: var(--glass-dense);
   padding: 20px;
   border-radius: 16px;
   width: min(92%, 440px);
@@ -308,7 +308,7 @@
   cursor: pointer;
   text-align: center;
   aspect-ratio: 1;
-  background: #102b4b;
+  background: var(--glass-control);
   border: 2px solid #376590;
   border-radius: 15%;
   font: 800 min(9vw, 7vh) Nunito;

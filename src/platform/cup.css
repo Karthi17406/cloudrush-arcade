@@ -76,7 +76,7 @@
   width: 100%;
 }
 .cup .games9 label {
-  background: #0d2845;
+  background: var(--glass-row);
   padding: 6px 9px;
   border-radius: 6px;
   font-size: 14px;
@@ -95,7 +95,7 @@
   align-items: center;
   gap: 14px;
   padding: 17px 12px;
-  background: #0b223c;
+  background: var(--glass-row);
   border-radius: 8px;
   color: #aec9e5;
 }
@@ -202,14 +202,14 @@
   font: 800 16px Nunito;
   padding: 11px 16px;
   border-radius: 5px;
-  background: #102d4c;
+  background: var(--glass-control);
   border: 1px solid #42749c;
   min-width: 0;
 }
 .cup button {
   cursor: pointer;
   color: #021225;
-  background: #5cdeff;
+  background: var(--glass-action);
   border: 0;
   display: inline-flex;
   justify-content: center;
@@ -219,7 +219,7 @@
 .cup button.secondary9,
 .cup-bar button {
   color: white;
-  background: #1a4265;
+  background: var(--glass-control);
 }
 .cup button:hover {
   filter: brightness(1.2);
@@ -323,7 +323,7 @@
   top: 50%;
   display: grid;
   place-items: center;
-  background: #031225;
+  background: var(--glass-dense);
   border: 4px solid #66e8ff;
   border-radius: 50%;
 }
@@ -350,11 +350,9 @@
   margin: 14px 0 20px;
   padding: clamp(16px, 2.2vw, 40px);
   border-left: 5px solid #52dbff;
-  background: repeating-linear-gradient(
-    125deg,
-    #0b3259 0 2px,
-    #092b4f 2px 32px
-  );
+  background:
+    repeating-linear-gradient(125deg, #428ac52e 0 2px, #092b4f30 2px 32px),
+    var(--glass-panel);
 }
 .feature9 .wheel {
   width: clamp(200px, 25vw, 340px);
@@ -374,7 +372,7 @@
   gap: 18px;
 }
 .cup .board {
-  background: #081e38;
+  background: var(--glass-panel);
   padding: clamp(12px, 1.6vw, 26px);
   min-width: 0;
   border-top: 2px solid #36719a;
@@ -430,7 +428,7 @@
 }
 .duel {
   border-left: 3px solid #349bd3;
-  background: #0e2c4b;
+  background: var(--glass-panel);
   padding: 10px;
   position: relative;
   margin-bottom: 14px;
@@ -650,7 +648,7 @@
   font-size: 13px;
   padding: 4px 10px;
   border-radius: 20px;
-  background: #061c36;
+  background: var(--glass-dense);
   color: #a3e3ff;
 }
 .cup .my-events {
@@ -688,7 +686,7 @@
 .cup button.copy9 {
   font-size: 14px;
   color: #c7f1ff;
-  background: #173b5e;
+  background: var(--glass-control);
   gap: 6px;
   padding: 9px 11px;
   margin: 4px 0;
@@ -770,7 +768,7 @@
 }
 .cup.turn-side {
   position: relative;
-  background: linear-gradient(165deg, #102c49, #030915);
+  background: var(--glass-panel);
   padding: clamp(12px, 2vw, 28px);
   border-left: 1px solid #194467;
   overflow-wrap: anywhere;
@@ -803,7 +801,7 @@
   display: grid;
   grid-template-columns: 1fr auto auto;
   gap: 10px;
-  background: #123154aa;
+  background: var(--glass-row);
   padding: 10px;
   align-items: center;
   margin: 5px 0;
@@ -844,7 +842,7 @@
 .turn-table table {
   border-collapse: collapse;
   width: 100%;
-  background: #09203bd9;
+  background: var(--glass-dense);
 }
 .turn-table td,
 .turn-table th {

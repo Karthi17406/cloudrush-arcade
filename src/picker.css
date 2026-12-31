@@ -22,7 +22,7 @@
   padding: 0;
   border-radius: 10px;
   border: 1px solid #78cfff38;
-  background: #07192cd9;
+  background: var(--glass-control);
   color: #c0e6ff;
 }
 .game-strip strong {
@@ -41,7 +41,7 @@
   padding: 6px;
   border-radius: 12px;
   border: 1px solid #336387;
-  background: #07192c;
+  background: var(--glass-dense);
   box-shadow: 0 12px 50px #000b;
 }
 #arcade-links button {
@@ -53,7 +53,7 @@
   font-size: 16px;
 }
 #arcade-links button:hover {
-  background: #163355;
+  background: #24496faa;
 }
 .picker {
   width: 100%;
@@ -75,8 +75,8 @@
   overflow: hidden;
   background: linear-gradient(
     105deg,
-    color-mix(in srgb, var(--accent) 14%, #04101e),
-    #071625f7 62%
+    color-mix(in srgb, var(--accent) 18%, #04101e88),
+    #071625ac 62%
   );
   border: 1px solid color-mix(in srgb, var(--accent) 33%, transparent);
   text-align: left;
@@ -143,7 +143,9 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: var(--accent);
+  background:
+    linear-gradient(155deg, #fff3, transparent 70%),
+    color-mix(in srgb, var(--accent) 94%, transparent);
   border: none;
   border-radius: 9px;
   padding: 0;

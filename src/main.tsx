@@ -49,6 +49,7 @@ import "@fontsource/barlow-condensed/latin-800.css";
 import "@fontsource/nunito/800.css";
 import "./style.css";
 import "./arcade.css";
+import "./glass.css";
 const crew = [1.74, 3.23, 0.55].map((x, i) => ({
   ...sim.players[0],
   color: i,
@@ -270,7 +271,7 @@ function Dialog() {
   return (
     <section>
       <article>
-        <button className="close" onClick={() => page("")}>
+        <button className="close" aria-label="Close" onClick={() => page("")}>
           <X />
         </button>
         <h2>{title}</h2>

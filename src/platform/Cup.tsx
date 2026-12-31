@@ -1,3 +1,4 @@
+import { ConfirmButton } from "./ConfirmButton";
 import { normalizedPoints } from "./tournament";
 import { SoundButton } from "../SoundButton";
 import { useMusic } from "../music";
@@ -497,16 +498,12 @@ function Regenerate({
     return null;
   return (
     <>
-      <button
+      <ConfirmButton
         className="copy9"
         disabled={busy}
-        onClick={async () => {
-          if (
-            !window.confirm(
-              "Replace this event code? Old invitations will stop working. Joined players and scores stay in place.",
-            )
-          )
-            return;
+        question="Replace this event code? Old invitations will stop working. Joined players and scores stay in place."
+        action="Replace code"
+        onConfirm={async () => {
           setBusy(true);
           warn("");
           try {
@@ -523,7 +520,7 @@ function Regenerate({
         }}
       >
         {busy ? "Updating…" : "Regenerate code"}
-      </button>
+      </ConfirmButton>
       {error && <p role="alert">{error}</p>}
     </>
   );
@@ -1426,16 +1423,16 @@ function OnlineCup({ route }: { route: string }) {
         )}
         <div className="arena-live">
           {e.admin && (
-            <button
-              onClick={() => {
-                const reason = window.prompt(
-                  "Reason for voiding this round for everyone",
-                );
-                if (reason?.trim()) handle(act("void", { rev: e.rev, reason }));
+            <ConfirmButton
+              question="Reason for voiding this round for everyone"
+              action="Void round"
+              askReason
+              onConfirm={(reason) => {
+                if (reason.trim()) handle(act("void", { rev: e.rev, reason }));
               }}
             >
               Void
-            </button>
+            </ConfirmButton>
           )}
           {e.lineup || e.format === "flexible"
             ? "R" + (n + 1) + " · #" + rank
@@ -2203,27 +2200,27 @@ function OnlineCup({ route }: { route: string }) {
                         {e.admin &&
                           !e.demo &&
                           (!e.private || e.players[i].id !== id) && (
-                            <button
+                            <ConfirmButton
+                              key={e.players[i].id}
                               className="remove9"
                               aria-label={"Remove " + e.players[i].name}
-                              onClick={() => {
-                                if (
-                                  confirm(
-                                    "Remove " +
-                                      e.players[i].name +
-                                      " from the lobby?",
-                                  )
+                              question={
+                                "Remove " +
+                                e.players[i].name +
+                                " from the lobby?"
+                              }
+                              action="Remove player"
+                              onConfirm={() =>
+                                handle(
+                                  act("remove", {
+                                    player: e.players[i].id,
+                                    rev: e.rev,
+                                  }),
                                 )
-                                  handle(
-                                    act("remove", {
-                                      player: e.players[i].id,
-                                      rev: e.rev,
-                                    }),
-                                  );
-                              }}
+                              }
                             >
                               ×
-                            </button>
+                            </ConfirmButton>
                           )}
                       </>
                     ) : (

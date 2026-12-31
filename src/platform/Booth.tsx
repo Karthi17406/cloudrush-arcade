@@ -1,3 +1,4 @@
+import { ConfirmButton } from "./ConfirmButton";
 import { useState, useEffect, useRef, type ComponentType } from "react";
 import { Monitor, Globe2, Trophy, ArrowRight } from "lucide-react";
 import { Avatar, names } from "./Avatar";
@@ -481,15 +482,14 @@ export function Booth({
           </>
         )}
         {cup && !stale && !spinning && (
-          <button
+          <ConfirmButton
             className="secondary9"
-            onClick={() => {
-              if (confirm("Discard this local bracket and its scores?"))
-                commit(() => undefined);
-            }}
+            question="Discard this local bracket and its scores?"
+            action="Discard bracket"
+            onConfirm={() => commit(() => undefined)}
           >
             Discard tournament
-          </button>
+          </ConfirmButton>
         )}
       </div>
     </div>

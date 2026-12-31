@@ -1,7 +1,6 @@
 .cup.invitations button.format-card {
   --mode: #78deff;
-  background: #071c3299;
-  backdrop-filter: blur(14px);
+  background: var(--glass-panel);
   border-color: #65cfff55;
 }
 .invitations button.format-card:hover {
@@ -16,8 +15,7 @@
   padding: clamp(18px, 4vw, 44px);
   border-radius: 22px;
   border: 1px solid #64b4ff55;
-  background: #051629cc;
-  backdrop-filter: blur(14px);
+  background: var(--glass-panel);
 }
 .cup .room-form {
   display: grid;
@@ -39,7 +37,7 @@
   padding: 0;
 }
 .room-form button[aria-pressed="false"] {
-  background: #19304a;
+  background: var(--glass-control);
   color: white;
 }
 .room-form button[aria-pressed] {
@@ -70,7 +68,7 @@
   align-items: center;
   gap: 12px;
   border: 1px solid #489ed044;
-  background: #071b32bb;
+  background: var(--glass-row);
   border-radius: 12px;
   padding: 16px;
   overflow-wrap: anywhere;
@@ -138,7 +136,7 @@
 }
 .cup .link-actions button + button {
   color: #b7e6ff;
-  background: #143658;
+  background: var(--glass-control);
 }
 .cup.invitations .format-grid button.format-card:first-child {
   --mode: #76deff;

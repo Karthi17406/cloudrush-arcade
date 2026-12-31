@@ -69,7 +69,7 @@
 }
 .cloudrush-landing button {
   margin: 0;
-  background: #88fbff;
+  background: var(--glass-action);
   color: #15132d;
   border-radius: 4px;
   text-transform: uppercase;
@@ -81,7 +81,7 @@
 }
 .cloudrush-landing .motion,
 .arcade-content .return {
-  background: #12102b99;
+  background: var(--glass-control);
   color: white;
   padding: 10px;
 }
@@ -108,7 +108,7 @@
 .signals button {
   aspect-ratio: 1;
   padding: 0;
-  background: #071b2dea;
+  background: var(--glass-control);
   touch-action: manipulation;
 }
 .signals .active {
@@ -148,7 +148,7 @@
   align-items: center;
   gap: 12px clamp(12px, 2vw, 32px);
   padding: 12px var(--gutter);
-  background: #030b14ed;
+  background: var(--glass-dense);
   border-bottom: 1px solid #87d4ff33;
 }
 .arcade-actions,
@@ -163,7 +163,7 @@
   white-space: nowrap;
 }
 .cloudrush-landing .cup-open {
-  background: #ffcf52;
+  background: var(--glass-gold);
   color: #03182e;
 }
 .arcade-bar .fan-links {
@@ -177,7 +177,7 @@
   padding: 0.35em 1em;
   font-size: clamp(9px, 1.1vw, 12px);
   color: #67caff;
-  background: linear-gradient(110deg, #162b41, #142838);
+  background: linear-gradient(110deg, #162b4199, #142838a8);
   border: 1px solid #55c6ff66;
   border-radius: 1.8em 0.6em;
   isolation: isolate;
@@ -379,11 +379,11 @@ button.solo-return {
   text-transform: none;
   letter-spacing: normal;
   color: #cef3ff;
-  background: #041528ee;
+  background: var(--glass-dense);
   border: 1px solid #7bd8ff80;
   border-radius: 10px;
 }
-button.solo-return:hover {background:#124268}
+button.solo-return:hover {background:#124268cc}
 .solo-return ~ .cs .cs-hud,
 .solo-return ~ .cf .cf-hud,
 .solo-return ~ .cp .cp-top,
