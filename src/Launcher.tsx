@@ -6,6 +6,7 @@ import {
   AudioLines,
   IdCard,
   SlidersHorizontal,
+  Trophy,
   UserRound,
   X,
 } from "lucide-react";
@@ -63,6 +64,7 @@ const experiences = [
 const shortcuts = [
   ["Watch Live", "spectator", MonitorPlay],
   ["Crowd Chaos", "", AudioLines],
+  ["Leaderboard", "leaderboard", Trophy],
   ["Fan Passport", "arena/profile", IdCard],
   ["Organizer Hub", "organizer", SlidersHorizontal],
 ] as const;

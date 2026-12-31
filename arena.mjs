@@ -1,5 +1,6 @@
 import { championship } from "./championship.mjs";
 import { statsRoutes } from "./arcade-stats.mjs";
+import { leaderboard } from "./leaderboard.mjs";
 import express from "express";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { competitionRules, deadline, verification } from "./competition.mjs";
@@ -31,6 +32,7 @@ export function arena(
 ) {
   migrate(db);
   const verifier = verification(db, clock);
+  const ranking = leaderboard(db, clock);
   const api = express.Router();
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const one = (sql, ...args) => db.prepare(sql).get(...args);
@@ -147,7 +149,10 @@ export function arena(
   championship(api, db, clock, organizer, notify, {
     validProfile,
     editProfile,
+    recordMatch: ranking.recordMatch,
   });
+  ranking.backfill();
+  api.get("/leaderboard", (req, res) => res.json(ranking.read(req.guest)));
   api.use((req, res, next) =>
     req.guest ? next() : fail(res, "Sign in again", 401),
   );
@@ -318,6 +323,7 @@ export function arena(
             );
             verifier.clear(me.id);
             run("UPDATE heat_entries SET status='verified' WHERE id=?", me.id);
+            ranking.recordHeat(h.id, player, config.game, result.points, now);
             db.exec("COMMIT");
           } catch (e) {
             db.exec("ROLLBACK");

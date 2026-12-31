@@ -199,7 +199,7 @@ export function championship(
   clock,
   organizer,
   notify,
-  { validProfile, editProfile },
+  { validProfile, editProfile, recordMatch },
 ) {
   db.exec(`BEGIN IMMEDIATE;
  CREATE TABLE IF NOT EXISTS cups(code TEXT PRIMARY KEY, display TEXT UNIQUE, state TEXT NOT NULL);
@@ -252,7 +252,11 @@ export function championship(
   const fetchCup = db.prepare("SELECT state FROM cups WHERE code=?");
   const active = new Set(),
     bots = new Map();
-  const save = (e) => store.run(JSON.stringify(e), e.code);
+  // Every completed match passes through here, inside its own transaction.
+  const save = (e) => {
+    store.run(JSON.stringify(e), e.code);
+    if (e.phase === "podium") recordMatch(e);
+  };
   function audit(e, actor, action, reason = "") {
     db.prepare("INSERT INTO cup_log VALUES(?,?,?,?,?,?)").run(
       e.code,

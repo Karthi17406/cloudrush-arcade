@@ -329,6 +329,7 @@ canvas.wire-field.menu-wires {
   z-index: -1;
 }
 .arena > canvas.menu-wires,
+.ranks > canvas.menu-wires,
 .cup > canvas.menu-wires,
 #root > canvas.menu-wires,
 .cs > canvas.menu-wires {

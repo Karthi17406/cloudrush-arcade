@@ -161,9 +161,13 @@ test("offline opponent expires and verified finisher wins", async () => {
   now = h.start + 10000;
   expect((await call(a, "watch")).entries[1].online).toBe(false);
   await call(a, "finish", one);
+  await call(a, "finish", one, 409);
   now = h.start + 65000;
   await call(b, "finish", two, 410);
   const end = await call(a, "watch");
+  const ranks = await a.send("leaderboard");
+  expect(ranks).toMatchObject({ total: 1, me: { rank: 1, rounds: 1 } });
+  expect(ranks.me.points).toBe(end.entries[0].points);
   expect(end.entries[1].status).toBe("expired");
   expect(end.winner).toBe(end.entries[0].player);
 });
@@ -224,7 +228,7 @@ test("migration preserves legacy runs and never publishes competition scores to 
     ).toBe(300);
     expect(
       legacy.prepare("SELECT count(*) n FROM arena_migrations").get().n,
-    ).toBe(5);
+    ).toBe(6);
     board(app, db);
     const { a, h, call, one } = await heat();
     now = h.start + 6000;
@@ -1888,6 +1892,8 @@ test("Flexible pairs resume after a refresh, wait for absences and keep history 
     state = await host.send(path + "watch", {});
     expect(state.rounds).toHaveLength(game + 1);
     if (game === 2) break;
+    // Points count once the whole match is complete.
+    expect((await client().send("leaderboard")).total).toBe(0);
     expect(state.phase).toBe("break");
     // The other player is offline when the next game would start.
     now = state.nextAt + 60000;
@@ -1911,6 +1917,11 @@ test("Flexible pairs resume after a refresh, wait for absences and keep history 
   for (const user of [host, friend])
     before.push((await user.send("stats")).verified);
   expect(before.map((x) => x.length)).toEqual([3, 3]);
+  const ranks = await host.send("leaderboard");
+  expect(ranks.players.map((p) => p.points)).toEqual(
+    state.standing.map((row) => row.total),
+  );
+  expect(ranks.me.points).toBe(state.standing.find((x) => x.id === a).total);
   await friend.send(path + "watch", {});
   const reset = await friend.send(path + "rematch", {});
   expect(reset).toMatchObject({ code: room.code, phase: "lobby", rounds: [] });
@@ -1918,4 +1929,32 @@ test("Flexible pairs resume after a refresh, wait for absences and keep history 
   for (const [i, user] of [host, friend].entries())
     expect((await user.send("stats")).verified).toEqual(before[i]);
   await outsider.send(path + "join", {}, 409);
+  // Clearing the room for a rematch or restarting keeps the ranking.
+  await stop();
+  await start();
+  expect(await host.send("leaderboard")).toEqual(ranks);
+  // Browser-reported casual scores never reach it, and it cannot be posted to.
+  const casual = {
+    player: a,
+    attempt: "casual-attempt-1",
+    session: "casual-session-1",
+    game: "cloudfall",
+    mode: "endless-arcade",
+    score: 999999,
+    tick: 1200,
+    reason: "eliminated",
+    metrics: {},
+  };
+  await host.send("runs", casual, 201);
+  const posted = await fetch(url + "leaderboard", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "X-Arena": "1",
+      cookie: host.cookie(),
+    },
+    body: JSON.stringify({ player: a, points: 999999 }),
+  });
+  expect(posted.status).toBe(404);
+  expect(await host.send("leaderboard")).toEqual(ranks);
 });

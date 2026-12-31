@@ -46,7 +46,7 @@ try {
       );
     assert.equal(tiles.length, 2);
     assert.equal(await page.locator(".rush-games button").count(), 5);
-    assert.equal(await page.locator(".rush-shortcuts > *").count(), 4);
+    assert.equal(await page.locator(".rush-shortcuts > *").count(), 5);
     for (const tile of tiles)
       assert(Math.abs(tile.width - tile.height) < 1, JSON.stringify(tile));
     assert((await page.locator(".rush-games").boundingBox()).y >= height);
@@ -84,6 +84,7 @@ try {
     "games",
     "championship",
     "spectator",
+    "leaderboard",
     "arena/profile",
     "organizer",
   ]) {

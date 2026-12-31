@@ -26,6 +26,7 @@ import {
 import { guest } from "./platform/guest";
 const Cup = lazy(() => import("./platform/Cup"));
 const Arena = lazy(() => import("./platform/Arena"));
+const Leaderboard = lazy(() => import("./platform/Leaderboard"));
 const CloudPulse = lazy(() => import("./pulse/CloudPulse"));
 const Cloudfall = lazy(() => import("./cloudfall/Cloudfall"));
 const CloudSlice = lazy(() => import("./slice/CloudSlice"));
@@ -281,7 +282,12 @@ export function Arcade({ launch }: { launch: (fromSolo?: boolean) => void }) {
   const games = useRef<HTMLDivElement>(null);
   const [paused, pause] = useState(backgroundPaused);
   const launcher =
-    !inCup && !arena && !fall && !pulse && !slice && cup !== "#games";
+    !inCup &&
+    !arena &&
+    !fall &&
+    !pulse &&
+    !slice &&
+    !["#games", "#leaderboard"].includes(cup);
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (!launcher) return;
@@ -300,6 +306,12 @@ export function Arcade({ launch }: { launch: (fromSolo?: boolean) => void }) {
     return (
       <Suspense fallback={<Loading label="Entering arena…" />}>
         <Arena />
+      </Suspense>
+    );
+  if (cup === "#leaderboard")
+    return (
+      <Suspense fallback={<Loading label="Loading leaderboard…" />}>
+        <Leaderboard />
       </Suspense>
     );
   const fromSolo = !!quick.current && !direct.current;

@@ -66,6 +66,12 @@ In another terminal with Google Chrome installed, run
 
 The last script uses two isolated Playwright browser contexts, writes a screenshot under /tmp and takes about two minutes. TEAM=1 skips solo. For manual testing use separate browser profiles, create a room, join via the link, ready both players and start as host. Move up to the first ledge. Have the guest hang below with E, then press R on the host. Check both results and reset to the room as host. Simulate brief network loss without refreshing to test token recovery.
 
+## Global leaderboard
+
+The `#leaderboard` page ranks every player profile by total competition points. `GET /arena/leaderboard` returns the top ten and the caller's own position. A total is the sum of the 0-1000 points the server awards each replay-verified round in completed tournaments, room matches and heats. Tie-break rounds, forfeits, voided rounds, cancelled matches and judge demos add nothing. Casual solo runs are reported by the browser and are not counted.
+
+`leaderboard_scores` holds one row per round and player, written in the transaction that completes the match, so retries cannot add points twice. Equal totals rank by who reached the total first, then the best single round, then player ID.
+
 ## Deployment
 
 See [Online Championship deployment and verification](DEPLOYMENT.md) for the complete setup. Run the full repository in one Node web service behind HTTPS with WebSocket upgrades, a persistent SQLite disk and the required environment variables. The server imports several modules under `src/`.
