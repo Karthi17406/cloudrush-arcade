@@ -73,7 +73,9 @@ try {
       .waitFor({ timeout: 23000 });
     if (await pages[0].locator(".turn-results").count()) break;
     await Promise.all(
-      pages.map((p) => p.locator(".turn-view,.turn-player").first().waitFor()),
+      pages.map((p) =>
+        p.locator(".turn-view,.turn-player,.turn-wait").first().waitFor(),
+      ),
     );
     const active = (
       await Promise.all(pages.map((p) => p.locator(".turn-player").count()))
@@ -108,6 +110,16 @@ try {
       await p.keyboard.up("ArrowUp");
       await p.keyboard.up("ArrowRight");
     }
+    if (size === 2 && n >= 4) {
+      if (n === 4) await watcher.reload();
+      await watcher
+        .getByText(
+          "Waiting for your opponent to complete the remaining games...",
+        )
+        .waitFor();
+      await p.locator(".turn-player").waitFor({ state: "detached" });
+      continue;
+    }
     assert.equal(
       await watcher
         .locator(".turn-stage[inert] .heat-play")
@@ -123,7 +135,8 @@ try {
       await watcher.screenshot({ path: "test-results/turns-" + size + ".png" });
     await watcher.locator('[data-phase="replay"]').waitFor();
     const score = await watcher.locator(".arena-live strong").innerText();
-    assert.equal(await p.locator(".arena-live strong").innerText(), score);
+    if (size !== 2 || n !== 3)
+      assert.equal(await p.locator(".arena-live strong").innerText(), score);
     console.log("result", score);
     await pages[0]
       .locator(".turn-view,.turn-player")
@@ -131,7 +144,7 @@ try {
       .waitFor({ state: "detached" });
   }
   for (const p of pages) await p.locator(".turn-results").waitFor();
-  if (size === 2) assert.deepEqual(order.slice(0, 6), [0, 0, 0, 1, 1, 1]);
+  if (size === 2) assert.deepEqual(order, [0, 0, 0, 1, 1, 1]);
   assert.ok(order.length >= (size === 2 ? 6 : size * 2 - 2));
   assert.equal(
     new Set(
@@ -141,10 +154,44 @@ try {
     ).size,
     1,
   );
+  if (size === 2) {
+    const result = await pages[0].locator(".turn-table").innerText();
+    await pages[1].reload();
+    assert.equal(await pages[1].locator(".turn-table").innerText(), result);
+    assert.equal(await pages[1].locator(".turn-table tbody td").count(), 8);
+  }
   await pages[0].waitForTimeout(1000);
   await pages[0].screenshot({ path: "test-results/podium-" + size + ".png" });
-  await click(pages[0], "Play Again");
-  await Promise.all(pages.map((p) => p.locator(".private-room").waitFor()));
+  // Both players opt in before moving to a fresh session.
+  const [host, guest] = pages;
+  const finished = host.url();
+  await host
+    .getByRole("button", { name: "Play Again", exact: true })
+    .dblclick();
+  if (size === 2) {
+    await host.getByText("Waiting for your opponent to play again…").waitFor();
+    await click(guest, "Play Again");
+  }
+  await host.locator(".private-room").waitFor();
+  assert.notEqual(host.url(), finished);
+  if (size === 2) {
+    await guest.locator(".private-room").waitFor();
+    assert.equal(guest.url(), host.url());
+    assert.equal(await host.locator(".roster .face").count(), 2);
+    await click(host, "Ready");
+    await click(guest, "Ready");
+    for (const p of pages) await p.locator('[data-turn="1"]').first().waitFor();
+  } else {
+    const nextLink = await host.getByLabel("Invitation link").inputValue();
+    assert.notEqual(nextLink, link);
+    assert.equal(await host.locator(".roster .face").count(), 1);
+    assert.equal(await host.getByText("Host", { exact: true }).count(), 1);
+    await guest.locator(".turn-results").waitFor();
+    assert.equal(await guest.getByText("Play Again").count(), 0);
+    await guest.getByText("Join the host's new game").click();
+    await guest.locator(".private-room").waitFor();
+    await host.getByText("Player1", { exact: true }).waitFor();
+  }
   assert.deepEqual(errors, []);
   console.log("passed", size, order);
 } finally {

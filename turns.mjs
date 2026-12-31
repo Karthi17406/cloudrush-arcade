@@ -59,17 +59,40 @@ function next(e, now) {
   e.phase = "reveal";
   e.rev++;
 }
+// A two-seat match ends on the sixth accepted result, before bracket seeding.
+export function finishMatch(e) {
+  const t = e.turn;
+  e.standing = t.field
+    .map((id) => {
+      const points = e.rounds.map((r) => r.results[id].points);
+      return { id, points, total: points.reduce((a, b) => a + b, 0) };
+    })
+    .sort((a, b) => b.total - a.total);
+  const [first, second] = e.standing;
+  e.isDraw = first.total === second.total;
+  if (!e.isDraw) {
+    e.champion = first.id;
+    t.field = [first.id];
+    t.eliminated = [second.id];
+    for (const r of e.rounds) r.winners = [first.id];
+  }
+  t.rows = [];
+  delete t.active;
+  e.current = null;
+  e.phase = "podium";
+  e.rev++;
+}
+
 export function finishTurn(e, now) {
+  if (!e.current?.results[e.turn.active]) return;
   const t = e.turn,
     id = t.active;
   const row = t.rows[e.size === 2 && !t.tie ? t.game : 0];
   row.results[id] = e.current.results[id];
   if (t.queue.length) return next(e, now);
   e.rounds.push(...t.rows);
-  const value = (id) =>
-    e.size === 2 && !t.tie
-      ? t.rows.reduce((sum, r) => sum + r.results[id].points, 0)
-      : row.results[id].score;
+  if (e.size === 2) return finishMatch(e);
+  const value = (id) => row.results[id].score;
   const compare = (a, b) =>
     value(b) - value(a) ||
     (t.tie ? row.results[a].tie - row.results[b].tie : 0);

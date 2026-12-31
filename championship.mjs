@@ -1,4 +1,4 @@
-import { startTurns, finishTurn, rulesFor } from "./turns.mjs";
+import { startTurns, finishTurn, finishMatch, rulesFor } from "./turns.mjs";
 import {
   order,
   knockout,
@@ -13,6 +13,11 @@ import { scored, v1 } from "./championship-scoring.mjs";
 import { signalScore, simulation } from "./src/platform/competition.ts";
 import { createRun, step } from "./src/cloudfall/engine.ts";
 
+const roomNames = {
+  rival: "Rival Arena",
+  fixed: "Fixed Tournament",
+  flexible: "Flexible Room",
+};
 const code = () => randomBytes(5).toString("hex").toUpperCase();
 function requireThat(ok, message = "Action unavailable", status = 409) {
   if (!ok) throw Object.assign(new Error(message), { status });
@@ -102,6 +107,15 @@ function advance(e) {
   e.standing = standings(e);
   if (e.lineup || e.format === "flexible") {
     if (e.rounds.length === 3) {
+      if (
+        e.private &&
+        e.format === "flexible" &&
+        e.players.length === 2 &&
+        e.standing[0].total === e.standing[1].total
+      ) {
+        e.isDraw = true;
+        return stage(e, "podium");
+      }
       e.champion = e.standing[0].id;
       if (e.format === "rival") {
         e.series = recordGame(e.series, e.champion);
@@ -274,6 +288,9 @@ export function championship(
           JSON.stringify(record),
         );
       }
+      if (e.size === 2 && !e.turn.queue.length) {
+        return finishTurn(e, clock());
+      }
       r.finalInputs = JSON.parse(data.toString());
       r.until = clock() + 2100;
       stage(e, "replay");
@@ -336,7 +353,14 @@ export function championship(
     )
     .all()) {
     const e = JSON.parse(state);
-    if (!e.turn && e.phase === "live")
+    // Resolve a pending extra turn saved by an older server.
+    if (e.size === 2 && e.turn?.tie && e.rounds.length >= 3) {
+      e.rounds.length = e.draw.length = 3;
+      Object.assign(e.turn, { count: 6, queue: [], tie: false, game: 2 });
+      delete e.turn.next;
+      finishMatch(e);
+      atomic(() => save(e));
+    } else if (!e.turn && e.phase === "live")
       atomic(() => {
         stage(e, "review");
         e.issue = "Server restart";
@@ -346,11 +370,12 @@ export function championship(
     else active.add(e.code);
   }
 
-  const membership =
-    db.prepare(`SELECT state FROM cups WHERE json_extract(state,'$.private')=1
+  const occupied = `SELECT state FROM cups WHERE json_extract(state,'$.private')=1
     AND json_extract(state,'$.phase') NOT IN ('podium','ended')
     AND EXISTS(SELECT 1 FROM json_each(state,'$.players') p WHERE json_extract(p.value,'$.id')=?)
-    ORDER BY json_extract(state,'$.phase')='lobby' DESC,rowid DESC LIMIT 1`);
+    ORDER BY json_extract(state,'$.phase')='lobby' DESC,rowid DESC`;
+  const membership = db.prepare(occupied + " LIMIT 1");
+  const memberships = db.prepare(occupied);
   function discard(e) {
     // Rematch lobbies share the immutable cup key with previous verified attempts.
     if (
@@ -365,6 +390,9 @@ export function championship(
     db.prepare("DELETE FROM cups WHERE code=?").run(e.code);
   }
   function leaveLobby(e, id) {
+    if (e.rematchLobby) {
+      e.players.forEach((p) => (p.ready = false));
+    }
     if (e.players.length === 1 || (e.rounds.length && e.format === "rival")) {
       stage(e, "ended");
       audit(e, id, "close");
@@ -380,6 +408,212 @@ export function championship(
     if (previous.players.length === 1 && !previous.rounds.length)
       discard(previous);
     else leaveLobby(previous, id);
+  }
+  // Free every seat a host still holds before opening the next room. Interrupted
+  // matches otherwise keep their players seated until the 24 hour expiry.
+  function releaseSeats(id, now) {
+    const released = [];
+    for (const { state } of memberships.all(id)) {
+      const room = JSON.parse(state);
+      if (room.phase === "lobby") releaseWaitingSeat(room, id);
+      else {
+        // Never end a match that somebody else is still attending.
+        if (room.players.some((p) => p.id !== id && now - p.seen < 120000))
+          continue;
+        for (const attempt of Object.values(room.current?.attempts ?? {}))
+          verifier.clear(attempt);
+        stage(room, "ended");
+        audit(room, id, "abandon", "Host started a new game");
+        save(room);
+      }
+      released.push(room);
+    }
+    return released;
+  }
+  function createRoom(req, fields) {
+    const initialCode = fresh(undefined, !!fields.format);
+    return {
+      ...fields,
+      id: randomUUID(),
+      code: initialCode,
+      display: fresh(initialCode),
+      owner: req.guest.id,
+      operator: req.digest,
+      phase: "lobby",
+      rev: 1,
+      ...(fields.private ? { touched: clock() } : {}),
+      players:
+        fields.private || fields.demo ? [{ ...req.guest, seen: clock() }] : [],
+      rounds: [],
+      standing: [],
+      voids: [],
+      current: null,
+    };
+  }
+  function insertRoom(e) {
+    db.prepare("INSERT INTO cups VALUES(?,?,?)").run(
+      e.code,
+      e.display,
+      JSON.stringify(e),
+    );
+    register.run(e.code, e.code);
+    audit(e, e.owner, "create");
+  }
+  const successorOf = (e) => {
+    const row = e.successor && fetchCup.get(e.successor);
+    return row && JSON.parse(row.state);
+  };
+  function beginMatch(e, now) {
+    const lots = shuffle(e.players.map((_, i) => i + 1));
+    e.players.forEach((x, i) => (x.lot = lots[i]));
+    e.standing = standings(e);
+    if (e.lineup) {
+      e.draw = e.lineup.map(competitionRules);
+      if (e.format === "rival")
+        e.series ??= newSeries(
+          "online",
+          e.players.map((p) => p.id),
+          3,
+        );
+    } else {
+      const pool = shuffle(e.games);
+      const extra = shuffle(e.games);
+      if (extra[0] === pool.at(-1)) extra.push(extra.shift());
+      e.draw = [...pool, ...extra].slice(0, 5).map(competitionRules);
+    }
+    if (e.format === "fixed") startTurns(e, now);
+    else if (e.lineup) prepare(e, now);
+    else stage(e, "wheel");
+  }
+  const pairResult = (e) =>
+    e.private &&
+    e.players.length === 2 &&
+    ["fixed", "flexible"].includes(e.format) &&
+    (e.champion || e.isDraw) &&
+    ["podium", "ended"].includes(e.phase);
+
+  function occupiedElsewhere(id, now) {
+    return memberships.all(id).some(({ state }) => {
+      const room = JSON.parse(state);
+      return room.players.some((p) => now - p.seen < 120000);
+    });
+  }
+  // Result seats are historical. A heartbeat never overrides a newer membership.
+  function availability(e, id, now) {
+    const other = e.players.find((p) => p.id !== id);
+    if (
+      !other ||
+      other.departed ||
+      now - other.seen >= 15000 ||
+      (pairResult(e) && occupiedElsewhere(other.id, now))
+    )
+      return "missing";
+    return connected(other, now) ? "online" : "reconnecting";
+  }
+
+  function pairAction(e, req, action) {
+    const id = req.guest.id,
+      now = clock();
+    const me = e.players.find((p) => p.id === id);
+    requireThat(me, "Players only", 403);
+    const existing = e.destinations?.[id];
+    if (existing) return [];
+    if (action === "leave") {
+      me.departed = true;
+      delete me.again;
+      e.rev++;
+      save(e);
+      return [e];
+    }
+    me.seen = now;
+    delete me.departed;
+    const missing = availability(e, id, now) === "missing";
+    if (action === "rematch") {
+      if (availability(e, id, now) === "online" && !occupiedElsewhere(id, now))
+        me.again = true;
+      if (
+        !e.players.every(
+          (p) =>
+            p.again &&
+            connected(p, now) &&
+            !p.departed &&
+            !occupiedElsewhere(p.id, now),
+        )
+      ) {
+        e.rev++;
+        save(e);
+        return [e];
+      }
+    } else if (!missing || (!e.rematchLobby && occupiedElsewhere(id, now)))
+      return [];
+    const together = action === "rematch";
+    const room = createRoom(req, {
+      format: e.format,
+      size: e.size,
+      name: roomNames[e.format],
+      demo: false,
+      private: true,
+      games: Object.keys(v1),
+      lineup: [],
+    });
+    const released = together
+      ? e.players.flatMap((p) => releaseSeats(p.id, now))
+      : e.rematchLobby
+        ? []
+        : releaseSeats(id, now);
+    if (together) {
+      room.owner = e.owner;
+      room.rematchLobby = true;
+      room.players = e.players.map(({ id, name, avatar, color, seen }) => ({
+        id,
+        name,
+        avatar,
+        color,
+        seen,
+        ready: false,
+      }));
+    }
+    insertRoom(room);
+    e.destinations ??= {};
+    for (const p of room.players) e.destinations[p.id] = room.code;
+    if (!together) me.departed = true;
+    stage(e, "ended");
+    audit(e, id, action);
+    save(e);
+    return [e, ...released];
+  }
+  // Close a finished match and open a fresh room for its host. Results stay with
+  // the old room. Repeated requests return the room that was already opened.
+  function playAgain(e, req) {
+    const id = req.guest.id,
+      now = clock();
+    requireThat(e.private && canHost(e, req), "Organizer only", 403);
+    requireThat(["podium", "ended"].includes(e.phase), "Match is still active");
+    const opened = successorOf(e);
+    if (
+      opened &&
+      !["podium", "ended"].includes(opened.phase) &&
+      opened.owner === id &&
+      opened.players.some((p) => p.id === id)
+    )
+      return { room: opened, released: [] };
+    // Formats that can no longer be created continue as their closest equivalent.
+    const format = e.format === "rival" ? "flexible" : (e.format ?? "fixed");
+    const room = createRoom(req, {
+      format,
+      name: roomNames[format],
+      demo: false,
+      private: true,
+      size: format === "flexible" ? 16 : e.size,
+      games: Object.keys(v1),
+    });
+    const released = releaseSeats(id, now);
+    insertRoom(room);
+    e.successor = room.code;
+    stage(e, "ended");
+    audit(e, id, "rematch");
+    save(e);
+    return { room, released: [e, ...released] };
   }
   let nextSweep = 0;
   function expire() {
@@ -447,7 +681,17 @@ export function championship(
     initializeLineup(e);
     const id = publicOnly ? null : req.guest?.id,
       now = clock();
-    const { owner, operator, draw, voids, invite, creationId, ...out } = e;
+    const {
+      owner,
+      operator,
+      draw,
+      voids,
+      invite,
+      creationId,
+      successor,
+      destinations,
+      ...out
+    } = e;
     const admin = !publicOnly && canHost(e, req);
     out.name = eventName(e);
     out.host = owner === id;
@@ -463,9 +707,33 @@ export function championship(
         ]),
       );
     }
+    // Only former members may see the invitation to the host's next room.
+    if (successor && e.players.some((p) => p.id === id)) {
+      const next = successorOf(e);
+      if (next?.phase === "lobby") out.nextRoom = invitation(next);
+    }
     out.readyCount = readyCount(e, now);
     out.code = invitation(e);
     if (publicOnly) delete out.code;
+    if (
+      id &&
+      e.players.some((p) => p.id === id) &&
+      (pairResult(e) || e.rematchLobby)
+    ) {
+      out.opponent = availability(e, id, now);
+      if (pairResult(e) && (destinations?.[id] || occupiedElsewhere(id, now)))
+        out.archived = true;
+      if (destinations?.[id]) {
+        const row = fetchCup.get(destinations[id]);
+        const next = row && JSON.parse(row.state);
+        if (
+          next &&
+          next.players.some((p) => p.id === id) &&
+          !["ended", "podium"].includes(next.phase)
+        )
+          out.destination = invitation(next);
+      }
+    }
     out.admin = admin;
     out.now = now;
     out.players = e.players.map(({ seen, ...p }) => ({
@@ -639,35 +907,15 @@ export function championship(
       return res
         .status(400)
         .json({ error: "Use up to 50 characters for the event name" });
-    const initialCode = fresh(undefined, !!format);
-    const e = {
+    const e = createRoom(req, {
       format,
-      name: format
-        ? {
-            rival: "Rival Arena",
-            fixed: "Fixed Tournament",
-            flexible: "Flexible Room",
-          }[format]
-        : name,
-      id: randomUUID(),
-      code: initialCode,
+      name: format ? roomNames[format] : name,
       creationId,
-      display: fresh(initialCode),
-      owner: req.guest.id,
-      operator: req.digest,
-      phase: "lobby",
-      rev: 1,
       demo,
       size,
       games,
-      ...(privateRoom ? { private: true, touched: clock() } : {}),
-      players: [],
-      rounds: [],
-      standing: [],
-      voids: [],
-      current: null,
-    };
-    if (privateRoom || demo) e.players.push({ ...req.guest, seen: clock() });
+      ...(privateRoom ? { private: true } : {}),
+    });
     if (demo) {
       for (let i = 1; i < size; i++)
         e.players.push({
@@ -681,13 +929,7 @@ export function championship(
     }
     atomic(() => {
       releaseWaitingSeat(previous, req.guest.id);
-      db.prepare("INSERT INTO cups VALUES(?,?,?)").run(
-        e.code,
-        e.display,
-        JSON.stringify(e),
-      );
-      register.run(e.code, e.code);
-      audit(e, e.owner, "create");
+      insertRoom(e);
     });
     if (previous?.phase === "lobby") changed(previous);
     res.json(snapshot(e, req));
@@ -720,25 +962,37 @@ export function championship(
     if (
       action === "watch" &&
       (!p ||
-        e.phase === "ended" ||
-        (e.phase === "podium" && !e.turn) ||
+        (!pairResult(e) &&
+          (e.phase === "ended" || (e.phase === "podium" && !e.turn))) ||
         now - p.seen < 600)
     )
       return res.json(snapshot(e, req));
     let previous;
     try {
+      if (
+        (pairResult(e) && ["rematch", "new-room", "leave"].includes(action)) ||
+        (e.rematchLobby && action === "new-room")
+      ) {
+        const released = atomic(() => pairAction(e, req, action));
+        released.forEach(changed);
+        return res.json(snapshot(e, req));
+      }
+      if (action === "rematch" && e.format !== "rival") {
+        const { room, released } = atomic(() => playAgain(e, req));
+        released.forEach(changed);
+        return res.json(snapshot(room, req));
+      }
       atomic(() => {
         if (e.turn)
           requireThat(
-            ["watch", "input", "finish", "surrender", "rematch"].includes(
-              action,
-            ),
+            ["watch", "input", "finish", "surrender"].includes(action),
             "Tournament locked",
           );
         if (
           e.format === "fixed" &&
           p &&
           action === "watch" &&
+          !["podium", "ended"].includes(e.phase) &&
           e.owner !== id &&
           now - e.players.find((x) => x.id === e.owner).seen > 15000
         ) {
@@ -746,11 +1000,17 @@ export function championship(
           e.rev++;
         }
         if (action === "watch") {
-          if (!connected(p, now)) p.ready = false;
+          if (!connected(p, now)) {
+            p.ready = false;
+            if (now - p.seen >= 15000) delete p.again;
+          }
+          if (pairResult(e) && !e.destinations?.[id] && b.returning)
+            delete p.departed;
           if (now - p.seen >= 8000 && e.phase === "ready")
             r.ready = r.ready.filter((x) => x !== id);
           p.seen = now;
         } else if (action === "join") {
+          requireThat(!e.rematchLobby, "Reserved for the previous players");
           if (e.format) {
             requireThat(e.phase === "lobby", "This competition has started.");
             requireThat(e.players.length < e.size, "This room is full.");
@@ -793,6 +1053,11 @@ export function championship(
           requireThat(e.phase === "lobby");
           p.ready = true;
           p.seen = now;
+          if (e.rematchLobby && readyCount(e, now) === 2) {
+            delete e.rematchLobby;
+            e.lineup = shuffle([...e.games]).slice(0, 3);
+            beginMatch(e, now);
+          }
         } else if (action === "authorize") {
           requireThat(
             e.owner === id && !e.demo && organizer && b.key === organizer,
@@ -934,6 +1199,7 @@ export function championship(
           } else if (action === "spin") {
             requireThat(
               e.phase === "lobby" &&
+                !e.rematchLobby &&
                 e.lineup?.length < 3 &&
                 now >= (e.spinUntil ?? 0),
               "Wheel unavailable",
@@ -960,26 +1226,7 @@ export function championship(
               readyCount(e, now) === e.players.length,
               "Every player must be online and ready",
             );
-            const lots = shuffle(e.players.map((_, i) => i + 1));
-            e.players.forEach((x, i) => (x.lot = lots[i]));
-            e.standing = standings(e);
-            if (e.lineup) {
-              e.draw = e.lineup.map(competitionRules);
-              if (e.format === "rival")
-                e.series ??= newSeries(
-                  "online",
-                  e.players.map((p) => p.id),
-                  3,
-                );
-            } else {
-              const pool = shuffle(e.games);
-              const extra = shuffle(e.games);
-              if (extra[0] === pool.at(-1)) extra.push(extra.shift());
-              e.draw = [...pool, ...extra].slice(0, 5).map(competitionRules);
-            }
-            if (e.format === "fixed") startTurns(e, now);
-            else if (e.lineup) prepare(e, now);
-            else stage(e, "wheel");
+            beginMatch(e, now);
           } else if (action === "reveal") {
             requireThat(["wheel", "break"].includes(e.phase));
             prepare(e, now);

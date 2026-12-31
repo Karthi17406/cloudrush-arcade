@@ -1201,8 +1201,21 @@ for (const [format, sizes] of Object.entries({
             );
         }
         expect(state.phase).toBe("podium");
-        expect(state.champion).toBe(state.standing[0].id);
-        expect(state.champion).toBe(state.players.find((p) => p.lot === 1).id);
+        if (size === 2 && format === "flexible") {
+          expect(state.isDraw).toBe(true);
+          expect(state.champion).toBeUndefined();
+          for (const user of entrants) {
+            const saved = await act(user, "watch");
+            expect(saved.standing).toEqual(state.standing);
+            expect(saved.current).toBeNull();
+            expect(saved.rev).toBe(state.rev);
+          }
+        } else {
+          expect(state.champion).toBe(state.standing[0].id);
+          expect(state.champion).toBe(
+            state.players.find((p) => p.lot === 1).id,
+          );
+        }
         if (format === "rival") {
           state = await act(host, "rematch", { rev: state.rev });
           expect(state.lineup).toEqual([]);
@@ -1322,7 +1335,19 @@ for (const size of [2, 4, 8])
           now = origin + ms;
           const body = { attemptId, config, inputs, at };
           const data = await act(active, final ? "finish" : "input", body);
-          if (final) {
+          if (final && size === 2 && count === 6) {
+            expect(data.phase).toBe("podium");
+            await act(active, "finish", body, 403);
+            await stop();
+            await start();
+            for (const pid of ids) {
+              const saved = await act(pid, "watch");
+              expect(saved.phase).toBe("podium");
+              expect(saved.current).toBeNull();
+              expect(saved.standing).toEqual(data.standing);
+              expect(saved.rev).toBe(data.rev);
+            }
+          } else if (final) {
             expect(data.phase).toBe("replay");
             expect(data.current.results[active].score).toBeGreaterThanOrEqual(
               0,
@@ -1362,28 +1387,85 @@ for (const size of [2, 4, 8])
             : [...ids, ...ids.slice(0, 4), ...ids.slice(0, 2)],
       );
       expect(state.phase).toBe("podium");
-      expect(state.champion).toBe(ids[0]);
+      if (size === 2) {
+        expect(state.isDraw).toBe(true);
+        expect(state.champion).toBeUndefined();
+        expect(state.turn.count).toBe(6);
+      } else expect(state.champion).toBe(ids[0]);
       expect(state.standing).toHaveLength(size);
       expect(state.rounds.filter((r) => !r.tie)).toHaveLength(
         size === 4 ? 2 : 3,
       );
-      expect(state.rounds.some((r) => r.tie)).toBe(true);
+      expect(state.rounds.some((r) => r.tie)).toBe(size !== 2);
       const verified = (await host.send("stats")).verified;
       expect(verified).toHaveLength(state.rounds.length);
       expect(
         verified.every((x) => x.mode === "championship" && x.seconds > 0),
       ).toBe(true);
       const admin = (await act(ids[0], "watch")).hostId;
-      expect(
-        (await act(admin, "rematch", { rev: (await view()).rev })).phase,
-      ).toBe("lobby");
+      if (size === 2) {
+        for (const pid of ids) await act(pid, "watch");
+        await act(
+          ids.find((pid) => pid !== admin),
+          "rematch",
+        );
+      }
+      const response = await users
+        .get(admin)
+        .send("cup/" + room.code + "/rematch", { rev: (await view()).rev });
+      const next =
+        size === 2
+          ? await host.send("cup/" + response.destination + "/watch", {})
+          : response;
+      expect(next).toMatchObject({ phase: "lobby", size, rounds: [] });
+      expect(next.code).not.toBe(room.code);
+      expect(next.turn).toBeUndefined();
+      expect((await view()).phase).toBe("ended");
+      expect((await view()).standing).toEqual(state.standing);
       expect((await host.send("stats")).verified).toEqual(verified);
-      for (const id of ids.slice(1)) await act(id, "leave");
       await host.send("cup", { private: true, format: "fixed", size });
       expect((await host.send("stats")).verified).toEqual(verified);
     },
     30000,
   );
+test("restart closes an old two-player tie-break using only the original three scores", async () => {
+  const host = client();
+  const guest = client();
+  const a = (await host.send("profile", profile)).player.id;
+  const b = (await guest.send("profile", { ...profile, name: "Pilot" })).player
+    .id;
+  const room = await host.send("cup", {
+    private: true,
+    format: "fixed",
+    size: 2,
+  });
+  const path = "cup/" + room.code + "/";
+  await guest.send(path + "join", {});
+  const rev = await pickLineup(host, path, await host.send(path + "watch", {}));
+  for (const user of [host, guest]) await user.send(path + "checkin", {});
+  await host.send(path + "start", { rev });
+  const old = JSON.parse(
+    db.prepare("SELECT state FROM cups WHERE code=?").get(room.code).state,
+  );
+  old.rounds = old.turn.rows;
+  for (const [i, row] of old.rounds.entries())
+    row.results = { [a]: { points: i }, [b]: { points: 2 - i } };
+  old.draw.push(competitionRules("signal-rush"));
+  Object.assign(old.turn, { tie: true, game: 3, count: 7, rows: [] });
+  db.prepare("UPDATE cups SET state=? WHERE code=?").run(
+    JSON.stringify(old),
+    room.code,
+  );
+  await stop();
+  await start();
+  const saved = await guest.send(path + "watch", {});
+  expect(saved).toMatchObject({ phase: "podium", isDraw: true, current: null });
+  expect(saved.standing.map((p) => p.total)).toEqual([3, 3]);
+  expect(saved.rounds).toHaveLength(3);
+  expect(saved.turn.count).toBe(6);
+  expect((await host.send(path + "watch", {})).rev).toBe(saved.rev);
+});
+
 test("Fixed hosts migrate, absent turns expire and a surrender locks the active seat", async () => {
   const a = client(),
     b = client(),
@@ -1428,7 +1510,7 @@ test("Fixed hosts migrate, absent turns expire and a surrender locks the active 
   expect(
     (await a.send(path + "watch", {})).current.results[first.id].reason,
   ).toBe("timeout");
-  // All remaining players fail to return, including during the tie-break.
+  // All remaining players fail to return.
   for (let i = 0; i < 6; i++) {
     now += 2200;
     eventRouter.tickChampionships();
@@ -1439,6 +1521,249 @@ test("Fixed hosts migrate, absent turns expire and a surrender locks the active 
   }
   expect(state.phase).toBe("podium");
   expect(state.champion).toBeUndefined();
-  expect(state.issue).toContain("forfeited");
+  expect(state.isDraw).toBe(true);
   expect((await a.send("stats")).verified).toEqual([]);
 });
+
+for (const format of ["fixed", "flexible"])
+  test(
+    "Play Again repeatedly opens a fresh " +
+      format +
+      " room despite stale and active rooms",
+    async () => {
+      const users = [client(), client(), client(), client()];
+      const ids = [];
+      for (const [i, user] of users.entries())
+        ids.push(
+          (await user.send("profile", { ...profile, name: "Again" + i })).player
+            .id,
+        );
+      const [host, friend, other, outsider] = users;
+      const settings = { private: true, format, size: 2 };
+      const begin = async (room, players) => {
+        const path = "cup/" + room.code + "/";
+        for (const user of players.slice(1)) await user.send(path + "join", {});
+        const rev = await pickLineup(
+          players[0],
+          path,
+          await players[0].send(path + "watch", {}),
+        );
+        for (const user of players) await user.send(path + "checkin", {});
+        return players[0].send(path + "start", { rev });
+      };
+      const patch = (code, change) => {
+        const row = db.prepare("SELECT state FROM cups WHERE code=?").get(code);
+        const e = JSON.parse(row.state);
+        change(e);
+        db.prepare("UPDATE cups SET state=? WHERE code=?").run(
+          JSON.stringify(e),
+          code,
+        );
+      };
+      const stored = (code) =>
+        JSON.parse(
+          db.prepare("SELECT state FROM cups WHERE code=?").get(code).state,
+        );
+      const finish = (code) =>
+        patch(code, (e) => {
+          e.phase = "podium";
+          e.current = null;
+          e.champion = e.owner;
+          e.standing = e.players.map((p) => ({
+            id: p.id,
+            points: [5],
+            total: 5,
+          }));
+        });
+      // An interrupted match from an earlier evening still seats the host.
+      const stale = await host.send("cup", settings);
+      await begin(stale, [host, other]);
+      patch(stale.code, (e) => {
+        e.phase = "review";
+        delete e.turn;
+      });
+      now += 200000;
+      let room = await host.send("cup", settings);
+      const seen = new Set([stale.code, room.code]);
+      await begin(room, [host, friend]);
+      const early = "cup/" + room.code + "/rematch";
+      await host.send(early, {}, 409);
+
+      for (const guest of [friend, other, friend]) {
+        finish(room.code);
+        const path = "cup/" + room.code + "/";
+        await outsider.send(path + "rematch", {}, 403);
+        // A previous opponent has already moved on to another active match.
+        const elsewhere = await friend.send("cup", settings);
+        await begin(elsewhere, [friend, outsider]);
+        if (stored(room.code).players.some((p) => p.id === ids[2]))
+          await other.send(path + "leave", {});
+        expect((await host.send(path + "rematch", {})).opponent).toBe(
+          "missing",
+        );
+        const opened = await Promise.all([
+          host.send(path + "new-room", {}),
+          host.send(path + "new-room", {}),
+        ]);
+        const next = await host.send(
+          "cup/" + opened[0].destination + "/watch",
+          {},
+        );
+        expect(opened[1].destination).toBe(next.code);
+        expect(seen.has(next.code)).toBe(false);
+        seen.add(next.code);
+        expect(next).toMatchObject({
+          phase: "lobby",
+          admin: true,
+          rounds: [],
+          standing: [],
+          lineup: [],
+          current: null,
+        });
+        expect(next.id).not.toBe(room.id);
+        expect(next.champion).toBeUndefined();
+        expect(next.players.map((p) => [p.id, p.ready])).toEqual([
+          [ids[0], false],
+        ]);
+        expect(stored(room.code).phase).toBe("ended");
+        expect(stored(room.code).champion).toBe(ids[0]);
+        expect(stored(stale.code).phase).toBe("ended");
+        // The opponent's own match is untouched.
+        expect(["reveal", "ready"]).toContain(stored(elsewhere.code).phase);
+        const hosted = (await host.send("cups")).filter(
+          (x) => x.phase !== "ended",
+        );
+        expect(hosted.map((x) => x.code)).toEqual([next.code]);
+        expect(
+          (await outsider.send("display/" + room.display)).nextRoom,
+        ).toBeUndefined();
+        await begin(next, [host, guest]);
+        // Returning to the old results never duplicates a running match.
+        expect((await host.send(path + "new-room", {})).destination).toBe(
+          next.code,
+        );
+        room = next;
+      }
+      expect((await host.send("me")).player.id).toBe(ids[0]);
+    },
+    30000,
+  );
+for (const scenario of [
+  "host leaves",
+  "guest leaves",
+  "reconnect",
+  "timeout",
+  "both ready",
+])
+  test("Play Again: " + scenario, async () => {
+    const host = client(),
+      friend = client();
+    const owner = (await host.send("profile", profile)).player;
+    await friend.send("profile", { ...profile, name: "Friend" });
+    const room = await host.send("cup", {
+      private: true,
+      format: "fixed",
+      size: 2,
+    });
+    const path = "cup/" + room.code + "/";
+    await friend.send(path + "join", {});
+    const { state } = db
+      .prepare("SELECT state FROM cups WHERE code=?")
+      .get(room.code);
+    db.prepare("UPDATE cups SET state=? WHERE code=?").run(
+      JSON.stringify({
+        ...JSON.parse(state),
+        phase: "podium",
+        champion: owner.id,
+        draw: [],
+        turn: { game: 0, field: [owner.id], eliminated: [], rows: [] },
+      }),
+      room.code,
+    );
+    const [remaining, leaving] =
+      scenario === "host leaves" ? [friend, host] : [host, friend];
+    if (scenario.endsWith("leaves")) await leaving.send(path + "leave", {});
+    if (scenario === "timeout") now += 16000;
+    if (scenario.endsWith("leaves") || scenario === "timeout") {
+      const response = await remaining.send(path + "rematch", {});
+      expect(response.opponent).toBe("missing");
+      expect(response.destination).toBeUndefined();
+      const { destination } = await remaining.send(path + "new-room", {});
+      const fresh = await remaining.send("cup/" + destination + "/watch", {});
+      expect(fresh.admin).toBe(true);
+      expect(fresh.players).toHaveLength(1);
+      expect(fresh.code).not.toBe(room.code);
+      expect(
+        (await leaving.send(path + "watch", {})).destination,
+      ).toBeUndefined();
+      return;
+    }
+    if (scenario === "reconnect") {
+      now += 9000;
+      expect((await host.send(path + "rematch", {})).opponent).toBe(
+        "reconnecting",
+      );
+      await friend.send(path + "watch", {});
+      expect((await host.send(path + "watch", {})).opponent).toBe("online");
+    }
+    await Promise.all([
+      host.send(path + "rematch", {}),
+      friend.send(path + "rematch", {}),
+    ]);
+    const { destination } = await host.send(path + "watch", {});
+    expect((await friend.send(path + "rematch", {})).destination).toBe(
+      destination,
+    );
+    const lobby = "cup/" + destination + "/";
+    const fresh = await host.send(lobby + "watch", {});
+    expect(fresh).toMatchObject({
+      hostId: owner.id,
+      readyCount: 0,
+      rounds: [],
+      lineup: [],
+      standing: [],
+      current: null,
+    });
+    expect(fresh.players).toHaveLength(2);
+    expect((await host.send(lobby + "checkin", {})).phase).toBe("lobby");
+    if (scenario === "reconnect") {
+      now += 9000;
+      expect((await friend.send(lobby + "checkin", {})).phase).toBe("lobby");
+      await host.send(lobby + "watch", {});
+      await host.send(lobby + "checkin", {});
+    } else await friend.send(lobby + "checkin", {});
+    const started = await host.send(lobby + "watch", {});
+    expect(started.phase).toBe("reveal");
+    expect(new Set(started.lineup).size).toBe(3);
+    expect((await friend.send(lobby + "watch", {})).current.id).toBe(
+      started.current.id,
+    );
+    if (scenario === "both ready") {
+      let currentRoom = destination;
+      for (let match = 0; match < 2; match++) {
+        const route = "cup/" + currentRoom + "/";
+        for (let i = 0; i < 6; i++) {
+          const user = i < 3 ? host : friend;
+          const state = await user.send(route + "watch", {});
+          now = state.current.start;
+          eventRouter.tickChampionships();
+          for (const player of [host, friend])
+            await player.send(route + "watch", {});
+          await user.send(route + "surrender", {
+            attemptId: state.current.attempt,
+          });
+          now += 2200;
+          eventRouter.tickChampionships();
+        }
+        const done = await host.send(route + "watch", {});
+        expect(done.phase).toBe("podium");
+        expect(done.rounds).toHaveLength(3);
+        await host.send(route + "rematch", {});
+        const next = await friend.send(route + "rematch", {});
+        expect(next.destination).not.toBe(currentRoom);
+        currentRoom = next.destination;
+        for (const user of [host, friend])
+          await user.send("cup/" + currentRoom + "/checkin", {});
+      }
+    }
+  });

@@ -28,6 +28,7 @@ import { effects } from "../cloudfall/audio";
 import "./cup.css";
 
 type Player = Guest & {
+  again?: boolean;
   ready?: boolean;
   online: boolean;
   bot?: boolean;
@@ -96,7 +97,13 @@ type EventState = {
   current: Round | null;
   rounds: Round[];
   standing: { id: string; points: number[]; total: number }[];
+  isDraw?: boolean;
   champion?: string;
+  nextRoom?: string;
+  opponent?: "online" | "missing" | "reconnecting";
+  destination?: string;
+  archived?: boolean;
+  rematchLobby?: boolean;
   issue?: string;
   log?: { reason: string; action: string }[];
 };
@@ -740,6 +747,11 @@ function OnlineCup({ route }: { route: string }) {
       location.replace("#spectator/" + data.display);
       return;
     }
+    if (data.destination && sessionStorage.getItem("rematch:" + key)) {
+      sessionStorage.removeItem("rematch:" + key);
+      location.replace("#championship/" + data.destination);
+      return;
+    }
     if (!latest.current) warn("");
     latest.current = data.now;
     revision.current = { id: data.id, rev: data.rev };
@@ -788,11 +800,19 @@ function OnlineCup({ route }: { route: string }) {
     body: object = { rev: e?.rev, round: r?.id, reason },
   ) {
     const before = performance.now();
+    if (action === "rematch" || action === "new-room")
+      sessionStorage.setItem("rematch:" + key, "1");
     const data = await request<EventState>("cup/" + key + "/" + action, body);
     if (action === "leave") {
+      sessionStorage.removeItem("rematch:" + key);
       location.replace(
         e?.format === "rival" ? "#arena" : "#championship/online",
       );
+      return;
+    }
+    if (action === "rematch" && data.code !== key) {
+      sessionStorage.removeItem("rematch:" + key);
+      location.replace("#championship/" + data.code);
       return;
     }
     update(data, before);
@@ -822,6 +842,7 @@ function OnlineCup({ route }: { route: string }) {
           spectator
             ? undefined
             : {
+                returning: !latest.current,
                 round: stream.current.id,
                 offset: stream.current.inputs.length,
               },
@@ -909,6 +930,158 @@ function OnlineCup({ route }: { route: string }) {
       location.hash = (demo ? "championship/" : "organizer/") + data.code;
     } finally {
       wait("");
+    }
+  }
+  const button = (action: string, label: string, disabled = false) => (
+    <button
+      className={
+        action === "leave"
+          ? "secondary9"
+          : ["start", "reveal", "launch", "rematch", "new-room"].includes(
+                action,
+              )
+            ? "primary9"
+            : undefined
+      }
+      disabled={disabled || !!pending}
+      onClick={() => {
+        wait(action);
+        handle(act(action).finally(() => wait("")));
+      }}
+    >
+      {pending === action ? "Please wait…" : label}
+    </button>
+  );
+  const missingPlayer = (
+    <div role="status">
+      <h2>One player is missing!</h2>
+      <p>
+        Your opponent is no longer in this room. Start a new room to invite
+        another player.
+      </p>
+      {button("new-room", "Create New Room")}
+      {button("leave", "Back to Lobby")}
+    </div>
+  );
+  const pairControls =
+    e?.opponent &&
+    mine &&
+    (e.destination ? (
+      <a href={"#championship/" + e.destination}>Return to your room</a>
+    ) : e.archived ? (
+      <a href="#championship/online">Back to Lobby</a>
+    ) : offline || e.opponent === "reconnecting" ? (
+      <p role="status">Checking connection…</p>
+    ) : e.opponent === "missing" ? (
+      missingPlayer
+    ) : (
+      <>
+        {mine.again ? (
+          <p role="status">Waiting for your opponent to play again…</p>
+        ) : (
+          button("rematch", "Play Again")
+        )}
+        {button("leave", "Back to Lobby")}
+      </>
+    ));
+  // Old results stay open for everyone after the host moves to a new room.
+  const playAgain =
+    e?.private &&
+    ["podium", "ended"].includes(e.phase) &&
+    (pairControls ||
+      (e.admin
+        ? button("rematch", e.format === "rival" ? "Rematch" : "Play Again")
+        : e.nextRoom && (
+            <a href={"#join/" + e.nextRoom}>Join the host's new game</a>
+          )));
+  if (
+    e?.private &&
+    e.players.length === 2 &&
+    (e.turn || (e.format === "flexible" && e.lineup))
+  ) {
+    const t = e.turn;
+    const waiting =
+      mine &&
+      r &&
+      (t
+        ? t.rows.length === 3 &&
+          t.rows.every(
+            (row, index) =>
+              row.results[id] || (index === t.game && r.results[id]),
+          )
+        : n === 2 && e.phase === "live" && r.results[id]);
+    const finished =
+      n === 3 &&
+      (e.isDraw || e.champion) &&
+      ["podium", "ended"].includes(e.phase);
+    if (waiting || finished) {
+      const name = (pid: string) => e.players.find((p) => p.id === pid)?.name;
+      return (
+        <div className="cup" data-phase={e.phase} data-turn={t?.count}>
+          <WireField />
+          <div className="cup-wrap turn-wrap">
+            <div className="cup-bar">
+              <a href="#competition">← Home</a>
+              <b>CloudRush · {e.name}</b>
+              <SoundButton />
+            </div>
+            {error && <p role="alert">{error}</p>}
+            {finished ? (
+              <div className="turn-results">
+                <Trophy className="turn-crown" size={78} />
+                <h2>Match Results</h2>
+                <h1>{e.champion ? name(e.champion) : "Draw"}</h1>
+                <div className="turn-table">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Standings</th>
+                        {e.rounds.map((row) => (
+                          <th key={row.id}>{titles[row.game]}</th>
+                        ))}
+                        <th>Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {e.standing.map((player) => (
+                        <tr key={player.id}>
+                          <th>
+                            {name(player.id)}
+                            <div>
+                              {e.isDraw
+                                ? "Draw"
+                                : player.id === e.champion
+                                  ? "Winner"
+                                  : "Loser"}
+                            </div>
+                          </th>
+                          {player.points.map((points, index) => (
+                            <td key={index}>{points}</td>
+                          ))}
+                          <td>{player.total}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p>Normalized points</p>
+                {playAgain}{" "}
+                {!pairControls && <a href="#games">Return to Arcade</a>}
+              </div>
+            ) : (
+              <div
+                className="turn-wait turn-intro"
+                style={{ gridTemplateColumns: "1fr" }}
+              >
+                <h2 role="status">
+                  Waiting for your opponent to complete the remaining games...
+                </h2>
+                {offline && <p>Reconnecting…</p>}
+              </div>
+            )}
+          </div>
+        </div>
+      );
     }
   }
   if (e?.turn) {
@@ -1091,16 +1264,12 @@ function OnlineCup({ route }: { route: string }) {
             <SoundButton />
           </div>
           {error && <p role="alert">{error}</p>}
-          {e.phase === "podium" && !e.champion ? (
+          {["podium", "ended"].includes(e.phase) && !e.champion ? (
             <div className="turn-results">
               <h1>No contest</h1>
               <p>{e.issue}</p>
-              {e.admin && (
-                <button onClick={() => handle(act("rematch"))}>
-                  Play Again
-                </button>
-              )}{" "}
-              <a href="#games">Return to Arcade</a>
+              {playAgain}{" "}
+              {!pairControls && <a href="#games">Return to Arcade</a>}
             </div>
           ) : e.champion ? (
             <div className="turn-results">
@@ -1154,15 +1323,8 @@ function OnlineCup({ route }: { route: string }) {
                     : ""}
                 </p>
               )}
-              {e.admin && (
-                <button
-                  className="primary9"
-                  onClick={() => handle(act("rematch"))}
-                >
-                  Play Again
-                </button>
-              )}{" "}
-              <a href="#games">Return to Arcade</a>
+              {playAgain}{" "}
+              {!pairControls && <a href="#games">Return to Arcade</a>}
             </div>
           ) : (
             r && (
@@ -1284,24 +1446,6 @@ function OnlineCup({ route }: { route: string }) {
       </div>
     );
   }
-  const button = (action: string, label: string, disabled = false) => (
-    <button
-      className={
-        action === "leave"
-          ? "secondary9"
-          : ["start", "reveal", "launch"].includes(action)
-            ? "primary9"
-            : undefined
-      }
-      disabled={disabled || !!pending}
-      onClick={() => {
-        wait(action);
-        handle(act(action).finally(() => wait("")));
-      }}
-    >
-      {pending === action ? "Please wait…" : label}
-    </button>
-  );
   const winner = e?.players.find((p) => p.id === e.champion);
   const ready =
     e &&
@@ -1552,7 +1696,9 @@ function OnlineCup({ route }: { route: string }) {
                 · Take turns and watch live
               </p>
             )}
-            {!spectator && mine && <LinkActions code={e.code} />}
+            {!e.rematchLobby && !spectator && mine && (
+              <LinkActions code={e.code} />
+            )}
             {e.format === "fixed" && e.admin && (
               <a
                 className="watch-room"
@@ -1594,54 +1740,70 @@ function OnlineCup({ route }: { route: string }) {
                 </div>
               ))}
             </div>
-            {mine &&
-              button("checkin", mine.ready ? "Ready ✓" : "Ready", !!mine.ready)}
-            {e.lineup ? (
-              <div className="match-picker">
-                <div>
-                  <Wheel picks={e.lineup} />
-                </div>
-                <div>
-                  <h2>Choose Your Games</h2>
-                  <p>
-                    {e.players.length > 2
-                      ? "Spin 3 times to pick the games everyone will play."
-                      : "Spin 3 times to pick the games you'll both play."}
-                  </p>
-                  {e.admin ? (
-                    button(
-                      "spin",
-                      "Spin Wheel",
-                      spinning || e.lineup.length === 3,
-                    )
-                  ) : (
-                    <p>Host selects the games</p>
-                  )}
-                  <p role="status">{e.lineup.length}/3 Games Selected</p>
-                  <h3>Match Lineup</h3>
-                  <ol>
-                    {[0, 1, 2].map((i) => (
-                      <li key={i} data-game={e.lineup?.[i]}>
-                        {e.lineup?.[i] ? titles[e.lineup[i]] : "—"}
-                      </li>
-                    ))}
-                  </ol>
-                  {e.admin &&
-                    button(
-                      "start",
-                      "Start Match",
-                      spinning ||
-                        e.lineup.length !== 3 ||
-                        !!missing ||
-                        !!unready,
-                    )}
-                </div>
-              </div>
+            {e.rematchLobby && e.opponent === "missing" ? (
+              missingPlayer
             ) : (
-              e.admin &&
-              button("start", "Start Championship", !!missing || !!unready)
+              <>
+                {e.rematchLobby && (
+                  <p role="status">
+                    Waiting for both players to be ready. Three new games will
+                    be selected automatically.
+                  </p>
+                )}
+                {mine &&
+                  button(
+                    "checkin",
+                    mine.ready ? "Ready ✓" : "Ready",
+                    !!mine.ready,
+                  )}
+                {e.rematchLobby ? null : e.lineup ? (
+                  <div className="match-picker">
+                    <div>
+                      <Wheel picks={e.lineup} />
+                    </div>
+                    <div>
+                      <h2>Choose Your Games</h2>
+                      <p>
+                        {e.players.length > 2
+                          ? "Spin 3 times to pick the games everyone will play."
+                          : "Spin 3 times to pick the games you'll both play."}
+                      </p>
+                      {e.admin ? (
+                        button(
+                          "spin",
+                          "Spin Wheel",
+                          spinning || e.lineup.length === 3,
+                        )
+                      ) : (
+                        <p>Host selects the games</p>
+                      )}
+                      <p role="status">{e.lineup.length}/3 Games Selected</p>
+                      <h3>Match Lineup</h3>
+                      <ol>
+                        {[0, 1, 2].map((i) => (
+                          <li key={i} data-game={e.lineup?.[i]}>
+                            {e.lineup?.[i] ? titles[e.lineup[i]] : "—"}
+                          </li>
+                        ))}
+                      </ol>
+                      {e.admin &&
+                        button(
+                          "start",
+                          "Start Match",
+                          spinning ||
+                            e.lineup.length !== 3 ||
+                            !!missing ||
+                            !!unready,
+                        )}
+                    </div>
+                  </div>
+                ) : (
+                  e.admin &&
+                  button("start", "Start Championship", !!missing || !!unready)
+                )}
+                {mine && button("leave", "Leave Room")}
+              </>
             )}
-            {mine && button("leave", "Leave Room")}
             {!mine && !spectator && <a href={"#join/" + key}>Join Room</a>}
           </div>
         ) : (
@@ -1906,9 +2068,6 @@ function OnlineCup({ route }: { route: string }) {
                             }
                           </p>
                         )}
-                        {e.admin &&
-                          e.phase === "podium" &&
-                          button("rematch", "Rematch")}
                       </>
                     )}
                   </>
@@ -1932,6 +2091,7 @@ function OnlineCup({ route }: { route: string }) {
                     </p>
                   </>
                 )}
+                {playAgain}
               </div>
             )}
             {r && game && e.phase !== "ended" && (
