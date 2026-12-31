@@ -3,7 +3,7 @@ export const colors = [
   "#48caff",
   "#77f6ca",
   "#f9ca58",
-  "#ff7995",
+  "#ff899f",
   "#b397ff",
   "#f4faff",
 ];
